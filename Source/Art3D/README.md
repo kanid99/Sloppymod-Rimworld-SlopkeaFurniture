@@ -1,0 +1,34 @@
+# Slopkea 3D-modelled art
+
+Some pieces are modelled in Blender (driven from Python, no .blend files) and finished in
+2D the same way as the hand-drawn art, so they sit beside it, vanilla and VFE.
+
+```sh
+python3.13 -m pip install bpy pillow           # Blender as a Python module
+python3.13 Source/Art3D/render3d.py            # re-render every 3D piece into Source/Art3D/out
+python3.13 Source/Art3D/render3d.py papasan facing=south   # one piece / one view
+python3.13 Source/Art/draw_sprites.py          # draws the 2D art, then place_3d() copies the renders in
+python3.13 Source/Art/verify_art.py
+```
+
+The renders in `out/` are committed, so the textures rebuild with Pillow alone. Which render
+becomes which texture is `art3d_targets()` in `Source/Art/draw_sprites.py`.
+
+## The RimWorld style, kept
+
+* **Fits its footprint.** A sprite is exactly its building's size (192px a cell). The camera
+  frames the footprint's south edge at the floor up to its north edge at the piece's top, and
+  that is squeezed into the cell - height pushes down into the cell, as in the 2D art. No
+  def or C# needs a bigger drawSize.
+* **No floor shadow.** RimWorld casts building shadows itself. Parts shade each other softly.
+* **Light grey stuff.** Tinted faces are light greys (median ~220, highlights ~240), which the
+  stuff colour multiplies; measured against VFE.
+* **The 2D finish** (`post3d.finish`): the airbrushed edge light, then the 7px black ring
+  inside the silhouette. Black is the silhouette and nothing else.
+* **Joins stay clean.** Joined tiles render their neighbours as invisible shadow casters that
+  show in the mask pass, so the outline and edge light run round the joined shape, never
+  across a seam. A joined side's geometry runs a little past the cell; neighbours stop at
+  the seam and sit a hair lower, so no shared plane shadows the edge.
+* **3D + hand-drawn.** `finish(paint2d=...)` gets the region of parts flagged with
+  `scene3d.mark_part` to draw on - the papasan's rattan weave is drawn this way.
+* **Views are model turns.** The camera and the light never move; the model is turned.

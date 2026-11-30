@@ -630,5 +630,35 @@ def main():
           f"16 each of bench, wardrobe, divider and planter")
 
 
+# Pieces modelled in 3D (Source/Art3D). Their committed renders replace the 2D
+# drawing: render name -> texture path (no extension). Masks follow the
+# Graphic_Multi rule ("<rot>m", no underscore); the table and the wooden rocker are
+# all stuff (plain Cutout), so they have none.
+ART3D = "Source/Art3D/out"
+
+
+def art3d_targets():
+    for f in FACINGS:
+        yield f"RockerWood_{f}", f"{ROCKER_DIR}/Slopkea_RockingChairWood_{f}", None   # all wood: Cutout
+        yield f"Glider_{f}", f"{ROCKER_DIR}/Slopkea_RockingChairCloth_{f}", f"{ROCKER_DIR}/Slopkea_RockingChairCloth_{f}m"
+        yield f"Papasan_{f}", f"{ROOT}/Papasan/Slopkea_Papasan_{f}", f"{ROOT}/Papasan/Slopkea_Papasan_{f}m"
+        yield f"SwingDaybed_{f}", f"{ROOT}/Swing/Slopkea_SwingDaybed_{f}", f"{ROOT}/Swing/Slopkea_SwingDaybed_{f}m"
+    from slopkea_units import corner_variants, variant_name
+    for i, c in [(i, 0) for i in range(16)] + list(corner_variants()):
+        v = variant_name(i, c)
+        yield f"Table_{v}", f"{TABLE_DIR}/Slopkea_Table_{v}", None
+
+
+def place_3d():
+    n = 0
+    for name, tex, mask in art3d_targets():
+        shutil.copy(f"{ART3D}/{name}.png", tex + ".png")
+        if mask:
+            shutil.copy(f"{ART3D}/{name}_m.png", mask + ".png")
+        n += 1
+    print(f"placed {n} 3D-rendered textures")
+
+
 if __name__ == "__main__":
     main()
+    place_3d()
