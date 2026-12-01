@@ -489,7 +489,7 @@ def table_cell(cx, cy, joined, wood, ov=0.03, H=0.42, **kw):
     # cell (scene3d.render), so its planks are spaced out by the same factor to
     # land on the same screen rows as the next cell's.
     for k in range(4):                                     # plank seams, as shallow grooves
-        y = row_y(y1, 1 - (k + 1) * 0.2, H, H if "south" in joined else 0.0, H)
+        y = row_y(y1, 1 - (k + 1) * 0.2, H, 0.0, H)
         g = S.box("seam", tx0 + (0 if "west" in joined else 0.01), y - 0.004, H - 0.002,
                   tx1 - (0 if "east" in joined else 0.01), y + 0.004, H + 0.001,
                   S.mat("seam", (150, 150, 150), tint=True), bevel=0)
@@ -579,8 +579,7 @@ def planter_cell(cx, cy, joined, wood, ov=0.03, H=0.30, notch=(), **kw):
         py0 = y1 - r if ns == "north" else y0
         parts.append(S.box("post", px0, py0, 0, px0 + r, py0 + r, H, wood, bevel=0.012, bevel_sides={"top"}))
     # Furrows on fixed rows, and seedlings on them, kept clear of the rim.
-    t = hs if "north" in joined else H
-    b = hs if "south" in joined else 0.0
+    t, b = H, 0.0                      # every cell is framed floor-to-top (shape())
     fx0 = tx0 if "west" in joined else x0 + r
     fx1 = tx1 if "east" in joined else x1 - r
     for k in range(3):
@@ -624,22 +623,31 @@ def shape(kind, i, c=0):
     m = top()
     joined = {s for s, b in BITS.items() if i & b}
     notch = {pair for pair, b in DIAG.items() if c & b}
-    cell(0, 0, joined, m, H=H, notch=notch)
+    # Every cell of a piece is framed alike - from its south edge at the floor to
+    # its north edge at the top - whatever it is joined to, so neighbours are drawn
+    # at the same scale and meet at the seams. Across a joined north/south edge
+    # the camera sees past the cell's edge, so joined parts run on far enough to
+    # fill that: as far as the top's height, seen at the camera's tilt.
+    cell(0, 0, joined, m, H=H, notch=notch, ov=H * S.LIFT + 0.05)
     # Neighbours: they shade this tile, and carry the outline on past the seam,
     # but each tile renders only its own part. Sides each have one; a diagonal
     # between two joined sides has one too unless it is an inside corner. They
     # stop at the seam and sit a hair low, so no plane is shared with this tile.
     opp = {"north": "south", "south": "north", "east": "west", "west": "east"}
+    # Each neighbour is built with the joins it really has as far as this cell
+    # can tell (neighbour_bits): the camera looks past the cell's edge, and a
+    # neighbour given walls or aprons it doesn't have would show (and shade).
     for side in joined:
         dx, dy = OFFSET[side]
-        S.shadow_only(cell(dx, dy, {opp[side]}, m, ov=0, H=H - 0.002))
+        nb = {s for s, b in BITS.items() if neighbour_bits(i, c, side) & b}
+        S.shadow_only(cell(dx, dy, nb, m, ov=0, H=H - 0.002))
     for (ns, ew) in DIAG:
         if ns in joined and ew in joined and (ns, ew) not in notch:
             dx, dy = OFFSET[ew][0], OFFSET[ns][1]
             S.shadow_only(cell(dx, dy, {opp[ns], opp[ew]}, m, ov=0, H=H - 0.002))
     name = f"{kind}_{i}_{c}" if c else f"{kind}_{i}"
     raw, rawm, size = S.render(os.path.join(OUT, name + ".png"), os.path.join(OUT, name + "_m.png"),
-                               top=J if "north" in joined else H, bottom=J if "south" in joined else 0.0)
+                               top=H, bottom=0.0)
     context = None
     if c:
         # Inside corner: outline against the neighbours' finished (plain) sprites.
@@ -696,8 +704,11 @@ def divider_cell(cx, cy, joined, frame, ov=0.03, H=DIV_H, **kw):
             if "east" not in joined:
                 parts.append(post(0.44, 0))
     if ns:
-        a0 = -0.5 - ov if "south" in joined else 0.0
-        a1 = 0.5 + ov if "north" in joined else 0.0
+        # Framed floor-to-top, a cell looks past its north/south edge by the
+        # screen's height times the tilt: the edge-on run carries on that far.
+        ovy = H * S.LIFT + 0.05 if ov else 0.0
+        a0 = -0.5 - ovy if "south" in joined else 0.0
+        a1 = 0.5 + ovy if "north" in joined else 0.0
         parts += leaf("y", a0, a1)
     parts.append(post(0, 0))                                 # the hinge post
     return parts
@@ -712,13 +723,11 @@ def divider(i):
     for side in joined:
         dx, dy = OFFSET[side]
         S.shadow_only(divider_cell(dx, dy, {opp[side]}, frame, ov=0, H=DIV_H - 0.002))
-    # A cell with a face-on panel is framed down to the floor, so face-on panels
-    # line up whatever their neighbours; an edge-on-only cell tiles on its cap,
-    # so a straight north-south run reads as one rail.
-    edge_on_only = bool(joined & {"north", "south"}) and not (joined & {"east", "west"})
+    # Every cell is framed alike, floor to top, so face-on panels and edge-on
+    # rails meet their neighbours at the same scale.
     name = f"Divider_{i}"
     raw, rawm, size = S.render(os.path.join(OUT, name + ".png"), os.path.join(OUT, name + "_m.png"),
-                               top=DIV_H, bottom=DIV_H if edge_on_only and "south" in joined else 0.0)
+                               top=DIV_H, bottom=0.0)
     finish(raw, rawm, size, os.path.join(OUT, name + ".png"), os.path.join(OUT, name + "_m.png"),
            joined=joined, ring=5)
 

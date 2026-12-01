@@ -10,6 +10,7 @@ python3.13 Source/Art3D/render3d.py papasan facing=south   # one piece / one vie
 python3.13 Source/Art/draw_sprites.py          # draws the 2D art, then place_3d() copies the renders in
 python3.13 Source/Art/verify_art.py
 python3.13 Source/Art3D/seamcheck.py           # sectional: how well every seam between seats lines up
+python3.13 Source/Art3D/seamcheck_shapes.py    # table, desk, planter, divider, bench in L/T/U/plus shapes
 python3.13 Source/Art3D/sect_layout.py PREFIX OUT.png   # sofa, L, U, island, post and column layouts
 ```
 
@@ -33,7 +34,11 @@ becomes which texture is `art3d_targets()` in `Source/Art/draw_sprites.py`.
   the seam and sit a hair lower, so no shared plane shadows the edge.
 * **3D + hand-drawn.** `finish(paint2d=...)` gets the region of parts flagged with
   `scene3d.mark_part` to draw on - the papasan's rattan weave is drawn this way.
-* **Joined pieces share one frame.** Every seat of the sectional is framed at the same
-  height (S_J) whatever it is joined to, so neighbours are drawn at the same scale and
-  their backs, fronts and creases meet at the seams.
+* **Joined pieces share one frame.** Every cell of a joining piece is framed the same way
+  whatever it is joined to - the sectional at one height (S_J), the drag-to-shape pieces
+  and the divider from the floor at the south edge to the top at the north - so
+  neighbours are drawn at the same scale and meet at the seams. Across a joined
+  north/south edge the camera sees past the cell, so joined parts run on that far (the
+  height times the tilt), and the invisible neighbours are built with the joins they
+  really have. Check with the two seamcheck scripts after any change.
 * **Views are model turns.** The camera and the light never move; the model is turned.
