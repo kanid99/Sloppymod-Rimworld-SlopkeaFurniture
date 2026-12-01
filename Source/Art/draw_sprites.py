@@ -642,11 +642,19 @@ def art3d_targets():
         yield f"RockerWood_{f}", f"{ROCKER_DIR}/Slopkea_RockingChairWood_{f}", None   # all wood: Cutout
         yield f"Glider_{f}", f"{ROCKER_DIR}/Slopkea_RockingChairCloth_{f}", f"{ROCKER_DIR}/Slopkea_RockingChairCloth_{f}m"
         yield f"Papasan_{f}", f"{ROOT}/Papasan/Slopkea_Papasan_{f}", f"{ROOT}/Papasan/Slopkea_Papasan_{f}m"
-        yield f"SwingDaybed_{f}", f"{ROOT}/Swing/Slopkea_SwingDaybed_{f}", f"{ROOT}/Swing/Slopkea_SwingDaybed_{f}m"
+        for k in ("Daybed", "Rattan", "Platform"):
+            yield f"Swing{k}_{f}", f"{ROOT}/Swing/Slopkea_Swing{k}_{f}", f"{ROOT}/Swing/Slopkea_Swing{k}_{f}m"
+        for cw in "oj":
+            for ccw in "oj":
+                b = f"{ROOT}/Bench/Slopkea_Bench_{f}_{cw}{ccw}"
+                yield f"Bench_{f}_{cw}{ccw}", b, b + "_m"
+        # The def's own Graphic_Multi (blueprint, minified, ghost) is the lone bench.
+        yield f"Bench_{f}_oo", f"{ROOT}/Bench/Slopkea_Bench_{f}", f"{ROOT}/Bench/Slopkea_Bench_{f}m"
     from slopkea_units import corner_variants, variant_name
     for i, c in [(i, 0) for i in range(16)] + list(corner_variants()):
         v = variant_name(i, c)
         yield f"Table_{v}", f"{TABLE_DIR}/Slopkea_Table_{v}", None
+        yield f"Desk_{v}", f"{ROOT}/Desk/Slopkea_Desk_{v}", f"{ROOT}/Desk/Slopkea_Desk_{v}_m"
 
 
 def place_3d():

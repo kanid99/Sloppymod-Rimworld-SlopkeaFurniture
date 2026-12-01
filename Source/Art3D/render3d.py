@@ -182,6 +182,113 @@ def swing():
     return S.group([o for o in S.bpy.context.scene.objects if o.parent is None and o.type in ("MESH", "CURVE")])
 
 
+def swing_rattan():
+    """KORGSVING: a long woven rattan tub (fixed colour) with a rolled rim, a high
+    curved back and low arms, a deep tufted cushion and two pillows (the stuff),
+    hung on steel chains."""
+    rattan = S.mat("rattan", RATTAN, rough=0.85, wave=(22, RATTAN_DARK))
+    rim_m = S.mat("rattan_dark", RATTAN_DARK, rough=0.85)
+    stuff = S.tinted("cushion", rough=0.95)
+    steel = S.mat("steel", STEEL, rough=0.35, metal=0.6)
+    z0 = 0.26
+    parts = [S.cushion("tub", -0.96, -0.38, z0, 0.96, 0.38, z0 + 0.20, rattan, puff=0.5),
+             S.cushion("back", -0.96, 0.20, z0 + 0.10, 0.96, 0.38, z0 + 0.50, rattan, puff=0.5)]
+    for x in (-0.86, 0.86):
+        parts.append(S.cushion("arm", x - 0.10, -0.38, z0 + 0.10, x + 0.10, 0.36, z0 + 0.36, rattan, puff=0.5))
+    parts.append(S.curve_path("rim", [(-0.95, -0.37, z0 + 0.21), (0.0, -0.39, z0 + 0.21), (0.95, -0.37, z0 + 0.21)],
+                              0.03, rim_m))
+    seat = S.cushion("seat", -0.76, -0.33, z0 + 0.14, 0.76, 0.22, z0 + 0.30, stuff, puff=0.45)
+    parts.append(seat)
+    for x in (-0.50, 0.0, 0.50):                         # tufting
+        parts.append(S.ellipsoid("tuft", (x, -0.06, z0 + 0.30), (0.03, 0.03, 0.012), S.mat("tuftdark", (150, 150, 150), tint=True)))
+    for x in (-0.46, 0.46):                              # pillows leaning on the back
+        parts.append(S.cushion("pillow", x - 0.22, 0.02, z0 + 0.28, x + 0.22, 0.17, z0 + 0.52, stuff, puff=0.5))
+    for x in (-0.90, 0.90):                              # chains: alternating links, up out of view
+        for y in (-0.26, 0.26):
+            z = z0 + 0.18
+            k = 0
+            while z < 2.4:
+                r = 0.022 if k % 2 == 0 else 0.012
+                parts.append(S.cylinder("link", (x, y, z), (x, y, z + 0.07), r, steel, verts=10))
+                z += 0.07
+                k += 1
+    return S.group([o for o in S.bpy.context.scene.objects if o.parent is None and o.type in ("MESH", "CURVE")])
+
+
+def swing_platform():
+    """PLATTSVING: a flat white-painted platform (fixed colour) with a raised lip,
+    a long cushion and two pillows (the stuff), hung on four ropes."""
+    paint = S.mat("paint", PAINT, rough=0.5)
+    stuff = S.tinted("cushion", rough=0.95)
+    rope = S.mat("rope", ROPE, rough=0.9, wave=(40, (170, 150, 110)))
+    z0 = 0.30
+    parts = [S.box("deck", -0.96, -0.40, z0, 0.96, 0.40, z0 + 0.07, paint, bevel=0.02)]
+    for y in (-0.38, 0.38):                              # lip boards along the long sides
+        parts.append(S.box("lip", -0.96, y - 0.02, z0 + 0.07, 0.96, y + 0.02, z0 + 0.11, paint, bevel=0.01))
+    parts.append(S.cushion("mattress", -0.88, -0.34, z0 + 0.07, 0.88, 0.34, z0 + 0.20, stuff, puff=0.4))
+    for x in (-0.58, 0.58):                              # pillows, lying at the back
+        parts.append(S.cushion("pillow", x - 0.24, 0.02, z0 + 0.18, x + 0.24, 0.26, z0 + 0.33, stuff, puff=0.55))
+    for x in (-0.92, 0.92):
+        for y in (-0.36, 0.36):
+            parts.append(S.cylinder("rope", (x, y, z0), (x, y, 2.4), 0.018, rope, verts=12))
+    return S.group(parts)
+
+
+# --- bench: joins end to end ---------------------------------------------------------
+
+CWS = {"north": "east", "east": "south", "south": "west", "west": "north"}
+CCWS = {v: k for k, v in CWS.items()}
+
+
+def bench_body(x_off, west_joined, east_joined, wood, ov=0.03, H=0.42):
+    """A backless plank bench along x, one cell long, built facing south. Joined
+    ends run the seat straight on; slab legs stand only at open ends."""
+    x0, x1 = x_off - 0.5, x_off + 0.5
+    sx0 = x0 - ov if west_joined else x0 + 0.04
+    sx1 = x1 + ov if east_joined else x1 - 0.04
+    open_ends = {"west"} - ({"west"} if west_joined else set()) | ({"east"} if not east_joined else set())
+    sides = {"north", "south", "top", "bottom"} | open_ends
+    parts = []
+    parts.append(S.box("seat", sx0, -0.17, H - 0.06, sx1, 0.17, H, wood, bevel=0.015, bevel_sides=sides))
+    g = S.box("seam", sx0 + (0 if west_joined else 0.01), -0.004, H - 0.002,     # two planks: a groove
+              sx1 - (0 if east_joined else 0.01), 0.004, H + 0.001, S.mat("seam", (150, 150, 150), tint=True), bevel=0)
+    g.visible_shadow = False
+    parts.append(g)
+    parts.append(S.box("rail", sx0, -0.04, H - 0.13, sx1, 0.04, H - 0.06, wood, bevel=0.01,
+                       bevel_sides={"north", "south", "top", "bottom"} | open_ends))
+    for side, lx in (("west", x0 + 0.08), ("east", x1 - 0.14)):
+        if side in open_ends:
+            parts.append(S.box("leg", lx, -0.15, 0, lx + 0.06, 0.15, H - 0.06, wood, bevel=0.012))
+    return parts
+
+
+def bench(facing, cw, ccw):
+    """Slopkea_Bench_<facing>_<cw><ccw>: each end o(pen) or j(oined), cw/ccw being
+    the screen sides clockwise/anticlockwise of the facing (draw_more.joined_of)."""
+    S.reset()
+    wood = S.tinted("wood", rough=0.6)
+    # Built facing south: clockwise of south is west, anticlockwise is east.
+    wj, ej = cw == "j", ccw == "j"
+    parts = bench_body(0, wj, ej, wood)
+    root = S.group(parts)
+    nbs = []
+    if wj:
+        nbs += bench_body(-1, False, True, wood, ov=0, H=0.418)
+    if ej:
+        nbs += bench_body(1, True, False, wood, ov=0, H=0.418)
+    S.shadow_only(nbs)
+    for o in nbs:
+        o.parent = root
+    S.face(root, facing)
+    joined = {s for s, st in ((CWS[facing], cw), (CCWS[facing], ccw)) if st == "j"}
+    name = f"Bench_{facing}_{cw}{ccw}"
+    H = 0.42
+    raw, rawm, size = S.render(os.path.join(OUT, name + ".png"), os.path.join(OUT, name + "_m.png"),
+                               top=H, bottom=H if "south" in joined else 0.0)
+    finish(raw, rawm, size, os.path.join(OUT, name + ".png"), os.path.join(OUT, name + "_m.png"),
+           joined=joined)
+
+
 # --- dining table: the 16 join variants --------------------------------------------
 
 BITS = {"north": 1, "east": 2, "south": 4, "west": 8}
@@ -233,34 +340,62 @@ def table_cell(cx, cy, joined, wood, ov=0.03, H=0.42):
 DIAG = {("north", "east"): 1, ("south", "east"): 2, ("south", "west"): 4, ("north", "west"): 8}
 
 
-def table(i, c=0):
-    """Variant <i> (side bits), or <i>_<c> at an inside corner: corner bits c mark
-    the diagonals that are empty though both their sides are joined
-    (Neighbors.ShapeVariant, slopkea_units.variant_name)."""
+def desk_cell(cx, cy, joined, top_mat, ov=0.03, H=0.40):
+    """One cell of the LINNMON-style desk: a smooth slab with a rounded edge band
+    round the outside of the shape, slim round steel legs (untinted) at outside
+    corners only. Cut square where it joins the next."""
+    parts = []
+    open_sides = set(BITS) - joined
+    x0, x1, y0, y1 = cx - 0.5, cx + 0.5, cy - 0.5, cy + 0.5
+    tx0, tx1 = x0 - (ov if "west" in joined else 0), x1 + (ov if "east" in joined else 0)
+    ty0, ty1 = y0 - (ov if "south" in joined else 0), y1 + (ov if "north" in joined else 0)
+    parts.append(S.box("top", tx0, ty0, H - 0.035, tx1, ty1, H, top_mat, bevel=0.012,
+                       bevel_sides=open_sides | {"top", "bottom"} if open_sides else {"top"}))
+    steel = S.mat("steel", STEEL, rough=0.35, metal=0.6)
+    for ns in ("north", "south"):
+        for ew in ("east", "west"):
+            if ns in open_sides and ew in open_sides:
+                lx = x1 - 0.07 if ew == "east" else x0 + 0.07
+                ly = y1 - 0.07 if ns == "north" else y0 + 0.07
+                parts.append(S.cylinder("leg", (lx, ly, 0), (lx, ly, H - 0.035), 0.025, steel, verts=16))
+    return parts
+
+
+SHAPES = {   # kind: (cell builder, top height, top material)
+    "Table": (table_cell, 0.42, lambda: S.tinted("wood", rough=0.7)),
+    "Desk": (desk_cell, 0.40, lambda: S.tinted("top", rough=0.55)),
+}
+
+
+def shape(kind, i, c=0):
+    """Drag-to-shape piece `kind`, variant <i> (side bits), or <i>_<c> at an
+    inside corner: corner bits c mark the diagonals that are empty though both
+    their sides are joined (Neighbors.ShapeVariant, slopkea_units.variant_name)."""
+    cell, H, top = SHAPES[kind]
     S.reset()
-    wood = S.tinted("wood", rough=0.7)
+    m = top()
     joined = {s for s, b in BITS.items() if i & b}
     notch = {pair for pair, b in DIAG.items() if c & b}
-    table_cell(0, 0, joined, wood)
+    cell(0, 0, joined, m, H=H)
     # Neighbours: they shade this tile, and carry the outline on past the seam,
     # but each tile renders only its own part. Sides each have one; a diagonal
-    # between two joined sides has one too unless it is an inside corner.
+    # between two joined sides has one too unless it is an inside corner. They
+    # stop at the seam and sit a hair low, so no plane is shared with this tile.
     opp = {"north": "south", "south": "north", "east": "west", "west": "east"}
     for side in joined:
         dx, dy = OFFSET[side]
-        S.shadow_only(table_cell(dx, dy, {opp[side]}, wood, ov=0, H=0.418))   # a hair low: no shared plane
+        S.shadow_only(cell(dx, dy, {opp[side]}, m, ov=0, H=H - 0.002))
     for (ns, ew) in DIAG:
         if ns in joined and ew in joined and (ns, ew) not in notch:
             dx, dy = OFFSET[ew][0], OFFSET[ns][1]
-            S.shadow_only(table_cell(dx, dy, {opp[ns], opp[ew]}, wood, ov=0, H=0.418))
-    name = f"Table_{i}_{c}" if c else f"Table_{i}"
-    H = 0.42
+            S.shadow_only(cell(dx, dy, {opp[ns], opp[ew]}, m, ov=0, H=H - 0.002))
+    name = f"{kind}_{i}_{c}" if c else f"{kind}_{i}"
     raw, rawm, size = S.render(os.path.join(OUT, name + ".png"), os.path.join(OUT, name + "_m.png"),
                                top=H, bottom=H if "south" in joined else 0.0)
     context = None
     if c:
         # Inside corner: outline against the neighbours' finished (plain) sprites.
-        context = {side: os.path.join(OUT, f"Table_{neighbour_bits(i, c, side)}.png") for side in joined}
+        context = {side: os.path.join(OUT, f"{kind}_{neighbour_bits(i, c, side)}.png") for side in joined}
     finish(raw, rawm, size, os.path.join(OUT, name + ".png"), os.path.join(OUT, name + "_m.png"),
            joined=joined, notch=notch, context=context)
 
@@ -291,9 +426,10 @@ def corner_variants():
 
 
 if __name__ == "__main__":
-    which = [a for a in sys.argv[1:] if a not in _args] or ["papasan", "rocker", "glider", "swing", "table"]
+    every = ["papasan", "rocker", "glider", "swing", "swingrattan", "swingplatform", "bench", "table", "desk"]
+    which = [a for a in sys.argv[1:] if a not in _args] or list(every)
     if all(w.startswith("facing=") for w in which):
-        which += ["papasan", "rocker", "glider", "swing", "table"]
+        which += every
     only = [w.split("=")[1] for w in which if w.startswith("facing=")]
     for f in (only or FACINGS):
         if "papasan" in which:
@@ -305,9 +441,20 @@ if __name__ == "__main__":
         if "swing" in which:
             wide = f in ("north", "south")
             shot(f"SwingDaybed_{f}", swing, f, top=1.0, w=2.0 if wide else 1.0, d=1.0 if wide else 2.0)
-    if "table" in which:
-        for i in range(16):
-            table(i)
-        for i, c in corner_variants():
-            table(i, c)
+        if "swingrattan" in which:
+            wide = f in ("north", "south")
+            shot(f"SwingRattan_{f}", swing_rattan, f, top=1.0, w=2.0 if wide else 1.0, d=1.0 if wide else 2.0)
+        if "swingplatform" in which:
+            wide = f in ("north", "south")
+            shot(f"SwingPlatform_{f}", swing_platform, f, top=0.8, w=2.0 if wide else 1.0, d=1.0 if wide else 2.0)
+        if "bench" in which:
+            for cw in "oj":
+                for ccw in "oj":
+                    bench(f, cw, ccw)
+    for kind in ("Table", "Desk"):
+        if kind.lower() in which:
+            for i in range(16):
+                shape(kind, i)
+            for i, c in corner_variants():
+                shape(kind, i, c)
     print("render3d done")
