@@ -39,14 +39,17 @@ def shot(name, build, facing, top=0.6, w=1.0, d=1.0, paint2d=None):
 
 # --- papasan -----------------------------------------------------------------------
 
-def papasan():
+def papasan(facing="south"):
     """3D for the form, 2D for the weave (papasan_weave). The proportions are
     pushed - a high, deep bowl tipped well back on a tall drum - so it still
-    reads as a bowl from above, as the hand-drawn one did."""
+    reads as a bowl from above, as the hand-drawn one did. Seen from behind
+    (north) a tipped bowl is nearly edge-on, so that view cheats as the drawn one
+    did: the bowl turns its woven back up to the camera."""
     rattan = S.mat("rattan", RATTAN, rough=0.85)
     rattan_d = S.mat("rattan_dark", RATTAN_DARK, rough=0.85)
     stuff = S.tinted("cushion", rough=0.95)
-    tilt = (math.radians(55), 0, 0)          # the mouth turns to the sitter (south): from behind you see the weave
+    deg = 118 if facing == "north" else 55   # the mouth turns to the sitter (south)
+    tilt = (math.radians(deg), 0, 0)
     c = (0, 0.12, 0.62)
     parts = []
     parts.append(S.cylinder("base", (0, -0.04, 0.0), (0, -0.04, 0.30), 0.20, rattan))
@@ -59,7 +62,7 @@ def papasan():
     # A big round cushion sitting in the mouth, domed above the rim.
     cush = S.ellipsoid("cushion", c, (0.38, 0.38, 0.12), stuff)
     cush.rotation_euler = tilt
-    k = math.radians(55)
+    k = math.radians(deg)
     button = S.ellipsoid("button", (0, c[1] - 0.12 * math.sin(k), c[2] + 0.12 * math.cos(k)),
                          (0.025, 0.025, 0.015), S.tinted("button", rough=0.9))
     button.rotation_euler = tilt
@@ -294,7 +297,7 @@ if __name__ == "__main__":
     only = [w.split("=")[1] for w in which if w.startswith("facing=")]
     for f in (only or FACINGS):
         if "papasan" in which:
-            shot(f"Papasan_{f}", papasan, f, top=1.05, paint2d=papasan_weave)
+            shot(f"Papasan_{f}", lambda f=f: papasan(f), f, top=1.05, paint2d=papasan_weave)
         if "rocker" in which:
             shot(f"RockerWood_{f}", rocker, f, top=1.0)
         if "glider" in which:
