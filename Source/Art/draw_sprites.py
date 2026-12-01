@@ -655,6 +655,9 @@ def art3d_targets():
         v = variant_name(i, c)
         yield f"Table_{v}", f"{TABLE_DIR}/Slopkea_Table_{v}", None
         yield f"Desk_{v}", f"{ROOT}/Desk/Slopkea_Desk_{v}", f"{ROOT}/Desk/Slopkea_Desk_{v}_m"
+        yield f"Planter_{v}", f"{ROOT}/Planter/Slopkea_Planter_{v}", f"{ROOT}/Planter/Slopkea_Planter_{v}_m"
+    for i in range(16):
+        yield f"Divider_{i}", f"{ROOT}/Divider/Slopkea_Divider_{i}", f"{ROOT}/Divider/Slopkea_Divider_{i}_m"
 
 
 def place_3d():

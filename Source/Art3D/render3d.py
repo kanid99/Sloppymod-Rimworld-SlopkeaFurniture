@@ -25,6 +25,9 @@ ROPE = (214, 196, 156)
 CREAM = (232, 224, 204)
 PAINT = (206, 202, 192)
 STEEL = (150, 156, 164)
+SOIL, SOIL_DARK = (132, 98, 66), (104, 76, 50)
+LEAF = (96, 138, 62)
+PAPER = (238, 230, 206)
 
 
 def shot(name, build, facing, top=0.6, w=1.0, d=1.0, paint2d=None):
@@ -39,61 +42,77 @@ def shot(name, build, facing, top=0.6, w=1.0, d=1.0, paint2d=None):
 
 # --- papasan -----------------------------------------------------------------------
 
-def papasan(facing="south"):
-    """3D for the form, 2D for the weave (papasan_weave). The proportions are
-    pushed - a high, deep bowl tipped well back on a tall drum - so it still
-    reads as a bowl from above, as the hand-drawn one did. Seen from behind
-    (north) a tipped bowl is nearly edge-on, so that view cheats as the drawn one
-    did: the bowl turns its woven back up to the camera."""
+def papasan():
+    """BOLLSKÅL papasan, as you see one from above: a fat round cushion nested in
+    a wide rattan bowl, the bowl's inner wall and its thick wrapped rim showing
+    all round it, on a woven drum. The bowl tips back only a little (its back is
+    higher), so every view reads as the same round chair. The wicker and the
+    cushion's tufting are drawn by hand over the render (papasan_paint)."""
     rattan = S.mat("rattan", RATTAN, rough=0.85)
+    rattan_in = S.mat("rattan_in", (168, 128, 74), rough=0.9)
     rattan_d = S.mat("rattan_dark", RATTAN_DARK, rough=0.85)
     stuff = S.tinted("cushion", rough=0.95)
-    deg = 118 if facing == "north" else 55   # the mouth turns to the sitter (south)
-    tilt = (math.radians(deg), 0, 0)
-    c = (0, 0.12, 0.62)
-    parts = []
-    parts.append(S.cylinder("base", (0, -0.04, 0.0), (0, -0.04, 0.30), 0.20, rattan))
-    parts.append(S.torus("base_foot", (0, -0.04, 0.02), 0.20, 0.03, rattan_d))
-    parts.append(S.torus("base_rim", (0, -0.04, 0.30), 0.20, 0.03, rattan_d))
-    bowl = S.ellipsoid("bowl", c, (0.45, 0.45, 0.34), rattan, cut_z=0.0)
-    bowl.rotation_euler = tilt
-    rim = S.torus("rim", c, 0.45, 0.045, rattan_d, rot=tilt)
-    S.mark_part([bowl])
-    # A big round cushion sitting in the mouth, domed above the rim.
-    cush = S.ellipsoid("cushion", c, (0.38, 0.38, 0.12), stuff)
-    cush.rotation_euler = tilt
-    k = math.radians(deg)
-    button = S.ellipsoid("button", (0, c[1] - 0.12 * math.sin(k), c[2] + 0.12 * math.cos(k)),
-                         (0.025, 0.025, 0.015), S.tinted("button", rough=0.9))
-    button.rotation_euler = tilt
-    parts += [bowl, rim, cush, button]
-    return S.group(parts)
+    tilt = (math.radians(12), 0, 0)
+    c = (0, 0.04, 0.66)                         # raised on a tall drum, which shows below the front
+    drum = S.cylinder("drum", (0, 0.02, 0.0), (0, 0.02, 0.50), 0.21, rattan)
+    rings = [S.torus("drum_foot", (0, 0.02, 0.025), 0.21, 0.035, rattan_d),
+             S.torus("drum_mid", (0, 0.02, 0.25), 0.212, 0.02, rattan_d)]
+    bowl = S.ellipsoid("bowl", c, (0.42, 0.42, 0.22), rattan, cut_z=0.0)
+    inner = S.ellipsoid("bowl_in", (c[0], c[1], c[2] + 0.005), (0.39, 0.39, 0.18), rattan_in, cut_z=0.0)
+    rim = S.torus("rim", c, 0.415, 0.05, rattan_d)
+    cush = S.ellipsoid("cushion", (c[0], c[1], c[2] + 0.03), (0.32, 0.32, 0.13), stuff)
+    button = S.ellipsoid("button", (c[0], c[1], c[2] + 0.17), (0.03, 0.03, 0.015),
+                         S.mat("button", (140, 140, 140), tint=True))
+    for ob in (bowl, inner, rim, cush, button):
+        ob.rotation_euler = tilt
+        ob.location = c                                  # turn about the bowl's centre
+    button.location = (c[0], c[1] - 0.16 * math.sin(tilt[0]), c[2] + 0.16 * math.cos(tilt[0]))
+    cush.location = (c[0], c[1] - 0.03 * math.sin(tilt[0]), c[2] + 0.03 * math.cos(tilt[0]))
+    S.mark_part([drum, bowl, inner, rim] + rings, "G")
+    S.mark_part([cush], "B")
+    return S.group([drum, bowl, inner, rim, cush, button] + rings)
 
 
-def papasan_weave(rgb, part, k):
-    """The hand-drawn step: rattan weave on the bowl - rings round its middle and
-    spokes out from it, a tone step darker (never black), only where the bowl shows."""
+def papasan_paint(rgb, parts, k):
+    """The hand-drawn step. Wicker: a basket weave of short paired strokes, turning
+    90 degrees from one square to the next, a tone darker (never black), on every
+    rattan part. Cushion: soft creases running out from the centre button."""
     from PIL import Image, ImageChops, ImageDraw, ImageFilter
-    bb = part.getbbox()
-    if not bb:
-        return rgb
-    x0, y0, x1, y1 = bb
-    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
-    rx, ry = (x1 - x0) / 2, (y1 - y0) / 2
+    W, H = rgb.size
     lines = Image.new("L", rgb.size, 0)
     d = ImageDraw.Draw(lines)
-    w = max(1, int(1.6 * k))
-    for n in range(1, 9):                                   # rings
-        f = n / 8
-        d.ellipse([cx - rx * f, cy - ry * f, cx + rx * f, cy + ry * f], outline=255, width=w)
-    for n in range(24):                                     # spokes
-        a = 2 * math.pi * n / 24
-        d.line([(cx + rx * 0.12 * math.cos(a), cy + ry * 0.12 * math.sin(a)),
-                (cx + rx * math.cos(a), cy + ry * math.sin(a))], fill=255, width=w)
-    lines = lines.filter(ImageFilter.GaussianBlur(0.4 * k))
-    lines = ImageChops.multiply(lines, part).point(lambda v: int(v * 0.55))
-    dark = Image.new("RGB", rgb.size, (96, 70, 38))
-    return Image.composite(dark, rgb, lines)
+    cell = 7 * k
+    w = max(1, int(1.2 * k))
+    for gy in range(0, H, cell):
+        for gx in range(0, W, cell):
+            if (gx // cell + gy // cell) % 2:
+                for f in (0.33, 0.66):
+                    y = gy + cell * f
+                    d.line([(gx + 1, y), (gx + cell - 1, y)], fill=255, width=w)
+            else:
+                for f in (0.33, 0.66):
+                    x = gx + cell * f
+                    d.line([(x, gy + 1), (x, gy + cell - 1)], fill=255, width=w)
+    lines = lines.filter(ImageFilter.GaussianBlur(0.35 * k))
+    lines = ImageChops.multiply(lines, parts["G"]).point(lambda v: int(v * 0.70))
+    rgb = Image.composite(Image.new("RGB", rgb.size, (84, 56, 28)), rgb, lines)
+
+    cush = parts["B"]
+    bb = cush.getbbox()
+    if bb:
+        x0, y0, x1, y1 = bb
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2 - (y1 - y0) * 0.04
+        rx, ry = (x1 - x0) / 2, (y1 - y0) / 2
+        cr = Image.new("L", rgb.size, 0)
+        dc = ImageDraw.Draw(cr)
+        for n in range(8):
+            a = 2 * math.pi * (n + 0.5) / 8
+            dc.line([(cx + rx * 0.08 * math.cos(a), cy + ry * 0.08 * math.sin(a)),
+                     (cx + rx * 0.80 * math.cos(a), cy + ry * 0.80 * math.sin(a))], fill=255, width=2 * k)
+        cr = cr.filter(ImageFilter.GaussianBlur(2.0 * k))
+        cr = ImageChops.multiply(cr, cush).point(lambda v: int(v * 0.30))
+        rgb = Image.composite(Image.new("RGB", rgb.size, (70, 70, 70)), rgb, cr)
+    return rgb
 
 
 # --- wooden rocking chair ----------------------------------------------------------
@@ -295,7 +314,7 @@ BITS = {"north": 1, "east": 2, "south": 4, "west": 8}
 OFFSET = {"north": (0, 1), "east": (1, 0), "south": (0, -1), "west": (-1, 0)}
 
 
-def table_cell(cx, cy, joined, wood, ov=0.03, H=0.42):
+def table_cell(cx, cy, joined, wood, ov=0.03, H=0.42, **kw):
     """One cell of the drag-to-shape table, cut square where it joins the next."""
     parts = []
     open_sides = set(BITS) - joined
@@ -310,9 +329,8 @@ def table_cell(cx, cy, joined, wood, ov=0.03, H=0.42):
     # A tile with an open front is framed down to the floor and squeezed into its
     # cell (scene3d.render), so its planks are spaced out by the same factor to
     # land on the same screen rows as the next cell's.
-    squeeze = 1 + (H * S.LIFT if "south" in open_sides else 0)
     for k in range(4):                                     # plank seams, as shallow grooves
-        y = y1 - (1 - (k + 1) * 0.2) * squeeze
+        y = row_y(y1, 1 - (k + 1) * 0.2, H, H if "south" in joined else 0.0, H)
         g = S.box("seam", tx0 + (0 if "west" in joined else 0.01), y - 0.004, H - 0.002,
                   tx1 - (0 if "east" in joined else 0.01), y + 0.004, H + 0.001,
                   S.mat("seam", (150, 150, 150), tint=True), bevel=0)
@@ -340,7 +358,7 @@ def table_cell(cx, cy, joined, wood, ov=0.03, H=0.42):
 DIAG = {("north", "east"): 1, ("south", "east"): 2, ("south", "west"): 4, ("north", "west"): 8}
 
 
-def desk_cell(cx, cy, joined, top_mat, ov=0.03, H=0.40):
+def desk_cell(cx, cy, joined, top_mat, ov=0.03, H=0.40, **kw):
     """One cell of the LINNMON-style desk: a smooth slab with a rounded edge band
     round the outside of the shape, slim round steel legs (untinted) at outside
     corners only. Cut square where it joins the next."""
@@ -361,22 +379,93 @@ def desk_cell(cx, cy, joined, top_mat, ov=0.03, H=0.40):
     return parts
 
 
-SHAPES = {   # kind: (cell builder, top height, top material)
-    "Table": (table_cell, 0.42, lambda: S.tinted("wood", rough=0.7)),
-    "Desk": (desk_cell, 0.40, lambda: S.tinted("top", rough=0.55)),
+def row_y(y1, frac, t, b, h):
+    """World y for a line at height h that must land on screen row `frac` (of a
+    cell, from the top) in a tile framed from its north edge at height t down to
+    its south edge at height b - the row it has in a tile framed t = b = h. Tiles
+    with an open side are framed taller and squeezed, so a groove, plank or furrow
+    placed this way still lines up with the next cell's."""
+    tan = S.LIFT
+    return y1 - (frac * (1 + (t - b) * tan) - (t - h) * tan)
+
+
+def planter_cell(cx, cy, joined, wood, ov=0.03, H=0.30, notch=(), **kw):
+    """One cell of the raised bed: timber walls (the stuff) round the outside of
+    the dragged shape only, so the soil is one bed; at an inside corner a post
+    turns the rim. Soil, furrows and seedlings are untinted."""
+    soil_m = S.mat("soil", SOIL, rough=1.0)
+    furrow_m = S.mat("furrow", SOIL_DARK, rough=1.0)
+    leaf = S.mat("leaf", LEAF, rough=0.8)
+    hs = H - SOIL_DROP
+    open_sides = set(BITS) - joined
+    x0, x1, y0, y1 = cx - 0.5, cx + 0.5, cy - 0.5, cy + 0.5
+    tx0, tx1 = x0 - (ov if "west" in joined else 0), x1 + (ov if "east" in joined else 0)
+    ty0, ty1 = y0 - (ov if "south" in joined else 0), y1 + (ov if "north" in joined else 0)
+    r = 0.09
+    # The soil stops just inside the walls: a face shared with them would shadow it black.
+    e = 0.02
+    parts = [S.box("soil", tx0 if "west" in joined else x0 + e, ty0 if "south" in joined else y0 + e, 0.0,
+                   tx1 if "east" in joined else x1 - e, ty1 if "north" in joined else y1 - e, hs, soil_m, bevel=0)]
+    for side in open_sides:
+        if side in ("north", "south"):
+            yy = (y1 - r, y1) if side == "north" else (y0, y0 + r)
+            parts.append(S.box("wall", tx0, yy[0], 0, tx1, yy[1], H, wood, bevel=0.012,
+                               bevel_sides={"top", side} | (open_sides & {"east", "west"})))
+        else:
+            xx = (x1 - r, x1) if side == "east" else (x0, x0 + r)
+            parts.append(S.box("wall", xx[0], ty0, 0, xx[1], ty1, H, wood, bevel=0.012,
+                               bevel_sides={"top", side} | (open_sides & {"north", "south"})))
+    for ns, ew in notch:                                   # the rim turns the inside corner
+        px0 = x1 - r if ew == "east" else x0
+        py0 = y1 - r if ns == "north" else y0
+        parts.append(S.box("post", px0, py0, 0, px0 + r, py0 + r, H, wood, bevel=0.012, bevel_sides={"top"}))
+    # Furrows on fixed rows, and seedlings on them, kept clear of the rim.
+    t = hs if "north" in joined else H
+    b = hs if "south" in joined else 0.0
+    fx0 = tx0 if "west" in joined else x0 + r
+    fx1 = tx1 if "east" in joined else x1 - r
+    for k in range(3):
+        frac = 0.20 + k * 0.30
+        y = row_y(y1, frac, t, b, hs)
+        if not (y0 + (r if "south" in open_sides else 0) + 0.03 < y < y1 - (r if "north" in open_sides else 0) - 0.03):
+            continue
+        f = S.box("furrow", fx0, y - 0.025, hs - 0.01, fx1, y + 0.025, hs + 0.018, furrow_m, bevel=0.012,
+                  bevel_sides={"north", "south", "top"})
+        parts.append(f)
+        for sx in (0.25, 0.75):
+            if k % 2:
+                sx = 1 - sx
+            x = x0 + sx
+            if fx0 + 0.04 < x < fx1 - 0.04:
+                for dx, dy, rot in ((-0.035, 0, -0.5), (0.035, 0, 0.5)):
+                    lf = S.ellipsoid("leaf", (x + dx, y + dy, hs + 0.035), (0.05, 0.022, 0.012), leaf)
+                    lf.rotation_euler = (0, rot, 0)
+                    parts.append(lf)
+    return parts
+
+
+SHAPES = {   # kind: (cell builder, top height, tiling height, top material)
+    "Table": (table_cell, 0.42, 0.42, lambda: S.tinted("wood", rough=0.7)),
+    "Desk": (desk_cell, 0.40, 0.40, lambda: S.tinted("top", rough=0.55)),
+    "Planter": (planter_cell, 0.30, 0.30 - 0.05, lambda: S.tinted("wood", rough=0.7)),
 }
+SOIL_DROP = 0.05
 
 
 def shape(kind, i, c=0):
     """Drag-to-shape piece `kind`, variant <i> (side bits), or <i>_<c> at an
     inside corner: corner bits c mark the diagonals that are empty though both
-    their sides are joined (Neighbors.ShapeVariant, slopkea_units.variant_name)."""
-    cell, H, top = SHAPES[kind]
+    their sides are joined (Neighbors.ShapeVariant, slopkea_units.variant_name).
+
+    A tile is framed from its north edge to its south edge at the height the
+    piece carries on at across a join (the tabletop; the planter's soil), or at
+    its top / the floor where that side is open."""
+    cell, H, J, top = SHAPES[kind]
     S.reset()
     m = top()
     joined = {s for s, b in BITS.items() if i & b}
     notch = {pair for pair, b in DIAG.items() if c & b}
-    cell(0, 0, joined, m, H=H)
+    cell(0, 0, joined, m, H=H, notch=notch)
     # Neighbours: they shade this tile, and carry the outline on past the seam,
     # but each tile renders only its own part. Sides each have one; a diagonal
     # between two joined sides has one too unless it is an inside corner. They
@@ -391,13 +480,88 @@ def shape(kind, i, c=0):
             S.shadow_only(cell(dx, dy, {opp[ns], opp[ew]}, m, ov=0, H=H - 0.002))
     name = f"{kind}_{i}_{c}" if c else f"{kind}_{i}"
     raw, rawm, size = S.render(os.path.join(OUT, name + ".png"), os.path.join(OUT, name + "_m.png"),
-                               top=H, bottom=H if "south" in joined else 0.0)
+                               top=J if "north" in joined else H, bottom=J if "south" in joined else 0.0)
     context = None
     if c:
         # Inside corner: outline against the neighbours' finished (plain) sprites.
         context = {side: os.path.join(OUT, f"{kind}_{neighbour_bits(i, c, side)}.png") for side in joined}
     finish(raw, rawm, size, os.path.join(OUT, name + ".png"), os.path.join(OUT, name + "_m.png"),
            joined=joined, notch=notch, context=context)
+
+
+# --- room divider: a folding paper screen ---------------------------------------------
+
+DIV_H = 1.40
+
+
+def divider_cell(cx, cy, joined, frame, ov=0.03, H=DIV_H, **kw):
+    """One cell of the shoji screen. It follows its joins: panels run from the
+    centre post to each joined side, and a straight run gets two full leaves with
+    end posts. Paper is untinted; frame and lattice are the stuff."""
+    paper = S.mat("paper", PAPER, rough=0.9)
+    parts = []
+    ns = joined & {"north", "south"}
+    ew = joined & {"east", "west"}
+    turn = bool(ns) and len(ew) == 1
+    s = H / 0.90                     # the design was drawn 0.9 high; everything scales with H
+
+    def leaf(axis, a0, a1):
+        """A run of screen along x (axis 'x') or y, from a0 to a1, centred on the cell."""
+        def bx(name, lo, hi, z0, z1, th, mat, bev=0.006):
+            if axis == "x":
+                return S.box(name, cx + lo, cy - th, z0, cx + hi, cy + th, z1, mat, bevel=bev)
+            return S.box(name, cx - th, cy + lo, z0, cx + th, cy + hi, z1, mat, bevel=bev)
+        out = [bx("paper", a0, a1, 0.10 * s, 0.80 * s, 0.006, paper, 0),
+               bx("rail_top", a0, a1, 0.80 * s, 0.86 * s, 0.036, frame),
+               bx("cap", a0, a1, 0.86 * s, 0.88 * s, 0.06, frame),     # a wide cap: an edge-on run still reads,
+               bx("rail_bot", a0, a1, 0.05 * s, 0.10 * s, 0.036, frame)]
+        for k in (1, 2, 3):                                  # lattice, proud of the paper both sides
+            z = (0.10 + k * 0.175) * s
+            out.append(bx("bar", a0, a1, z - 0.009, z + 0.009, 0.014, frame, 0))
+        n = max(1, round(abs(a1 - a0) / 0.2))
+        for k in range(1, n):
+            a = a0 + (a1 - a0) * k / n
+            out.append(bx("mullion", a - 0.008, a + 0.008, 0.10 * s, 0.80 * s, 0.012, frame, 0))
+        return out
+
+    def post(px, py):
+        return S.box("post", cx + px - 0.05, cy + py - 0.05, 0, cx + px + 0.05, cy + py + 0.05, H + 0.0, frame, bevel=0.01)
+
+    if ew or not ns:
+        a0 = -0.5 - ov if "west" in joined else (0.0 if turn else -0.44)
+        a1 = 0.5 + ov if "east" in joined else (0.0 if turn else 0.44)
+        parts += leaf("x", a0, a1)
+        if not turn:
+            if "west" not in joined:
+                parts.append(post(-0.44, 0))
+            if "east" not in joined:
+                parts.append(post(0.44, 0))
+    if ns:
+        a0 = -0.5 - ov if "south" in joined else 0.0
+        a1 = 0.5 + ov if "north" in joined else 0.0
+        parts += leaf("y", a0, a1)
+    parts.append(post(0, 0))                                 # the hinge post
+    return parts
+
+
+def divider(i):
+    S.reset()
+    frame = S.tinted("frame", rough=0.6)
+    joined = {s for s, b in BITS.items() if i & b}
+    divider_cell(0, 0, joined, frame)
+    opp = {"north": "south", "south": "north", "east": "west", "west": "east"}
+    for side in joined:
+        dx, dy = OFFSET[side]
+        S.shadow_only(divider_cell(dx, dy, {opp[side]}, frame, ov=0, H=DIV_H - 0.002))
+    # A cell with a face-on panel is framed down to the floor, so face-on panels
+    # line up whatever their neighbours; an edge-on-only cell tiles on its cap,
+    # so a straight north-south run reads as one rail.
+    edge_on_only = bool(joined & {"north", "south"}) and not (joined & {"east", "west"})
+    name = f"Divider_{i}"
+    raw, rawm, size = S.render(os.path.join(OUT, name + ".png"), os.path.join(OUT, name + "_m.png"),
+                               top=DIV_H, bottom=DIV_H if edge_on_only and "south" in joined else 0.0)
+    finish(raw, rawm, size, os.path.join(OUT, name + ".png"), os.path.join(OUT, name + "_m.png"),
+           joined=joined, ring=5)
 
 
 def neighbour_bits(i, c, side):
@@ -426,14 +590,14 @@ def corner_variants():
 
 
 if __name__ == "__main__":
-    every = ["papasan", "rocker", "glider", "swing", "swingrattan", "swingplatform", "bench", "table", "desk"]
+    every = ["papasan", "rocker", "glider", "swing", "swingrattan", "swingplatform", "bench", "table", "desk", "divider", "planter"]
     which = [a for a in sys.argv[1:] if a not in _args] or list(every)
     if all(w.startswith("facing=") for w in which):
         which += every
     only = [w.split("=")[1] for w in which if w.startswith("facing=")]
     for f in (only or FACINGS):
         if "papasan" in which:
-            shot(f"Papasan_{f}", lambda f=f: papasan(f), f, top=1.05, paint2d=papasan_weave)
+            shot(f"Papasan_{f}", papasan, f, top=0.82, paint2d=papasan_paint)
         if "rocker" in which:
             shot(f"RockerWood_{f}", rocker, f, top=1.0)
         if "glider" in which:
@@ -451,7 +615,10 @@ if __name__ == "__main__":
             for cw in "oj":
                 for ccw in "oj":
                     bench(f, cw, ccw)
-    for kind in ("Table", "Desk"):
+    if "divider" in which:
+        for i in range(16):
+            divider(i)
+    for kind in ("Table", "Desk", "Planter"):
         if kind.lower() in which:
             for i in range(16):
                 shape(kind, i)

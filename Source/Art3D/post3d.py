@@ -48,9 +48,10 @@ def _padded(a, joined, pad, notch=()):
 
 def finish(raw, rawm, size_cells, out_png, out_mask, joined=(), ring=RING_PX, paint2d=None, notch=(),
            context=None):
-    """`paint2d(rgb, part, k)`, if given, is the hand-drawn step: it gets the
-    shaded render (RGB, at k times the final size) and the region of the parts
-    flagged with scene3d.mark_part, and returns the RGB with its strokes. It runs
+    """`paint2d(rgb, parts, k)`, if given, is the hand-drawn step: it gets the
+    shaded render (RGB, at k times the final size) and `parts`, the regions of
+    the parts flagged with scene3d.mark_part ({"G": L image, "B": L image}), and
+    returns the RGB with its strokes. It runs
     before the edge light and the ring, so those still finish the sprite.
 
     `context` maps joined sides to the neighbour's FINISHED sprite (a png path).
@@ -87,8 +88,8 @@ def finish(raw, rawm, size_cells, out_png, out_mask, joined=(), ring=RING_PX, pa
     crop = lambda im: im.crop((pad, pad, pad + size[0], pad + size[1]))
 
     if paint2d:
-        part = ImageChops.multiply(thr(m.getchannel("G")), own)
-        img = paint2d(img.convert("RGB"), part, k)
+        parts = {ch: ImageChops.multiply(thr(m.getchannel(ch)), own) for ch in ("G", "B")}
+        img = paint2d(img.convert("RGB"), parts, k)
         img.putalpha(own)
 
     # Edge light and shade, a tenth of a cell deep.

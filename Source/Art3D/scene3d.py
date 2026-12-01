@@ -255,11 +255,12 @@ def face(root, facing):
     root.rotation_euler = (0, 0, math.radians({"south": 0, "west": -90, "north": 180, "east": 90}[facing]))
 
 
-def mark_part(objs):
-    """Flag untinted parts for post3d's 2D pass: they show green in the mask pass,
-    and finish(paint2d=...) gets that region to draw on (weave, grain)."""
+def mark_part(objs, channel="G"):
+    """Flag parts for post3d's 2D pass: they show in the mask pass's green (or
+    blue) channel, and finish(paint2d=...) gets that region to draw on (weave,
+    creases). Tinted parts stay red as well, so the stuff mask is unchanged."""
     for o in objs:
-        o["slopkea_part"] = True
+        o["slopkea_part"] = channel
 
 
 def shadow_only(objs):
@@ -311,17 +312,22 @@ def render(out_png, out_mask, w=1.0, d=1.0, top=0.5, bottom=0.0, x0=None, y0=Non
 
     # Mask pass: flat emission, red for stuff-tinted parts, black for the rest.
     saved = {}
-    red = bpy.data.materials.new("mask_red")
-    blk = bpy.data.materials.new("mask_black")
-    grn = bpy.data.materials.new("mask_part")
-    for m, c in ((red, (1, 0, 0)), (blk, (0, 0, 0)), (grn, (0, 1, 0))):
-        m.use_nodes = True
-        nt = m.node_tree
-        nt.nodes.clear()
-        e = nt.nodes.new("ShaderNodeEmission")
-        e.inputs[0].default_value = (*c, 1)
-        o = nt.nodes.new("ShaderNodeOutputMaterial")
-        nt.links.new(e.outputs[0], o.inputs[0])
+    flat = {}
+
+    def flat_mat(c):
+        """A flat emission material of colour c (r = tint, g/b = 2D-pass parts)."""
+        if c not in flat:
+            m = bpy.data.materials.new(f"mask_{c}")
+            m.use_nodes = True
+            nt = m.node_tree
+            nt.nodes.clear()
+            e = nt.nodes.new("ShaderNodeEmission")
+            e.inputs[0].default_value = (*c, 1)
+            o = nt.nodes.new("ShaderNodeOutputMaterial")
+            nt.links.new(e.outputs[0], o.inputs[0])
+            flat[c] = m
+        return flat[c]
+
     for ob in sc.objects:
         if ob.get("slopkea_neighbour"):
             # In the mask pass the neighbours show (black, alpha only): the outline
@@ -329,14 +335,14 @@ def render(out_png, out_mask, w=1.0, d=1.0, top=0.5, bottom=0.0, x0=None, y0=Non
             ob.visible_camera = True
         if ob.type in ("MESH", "CURVE") and ob.data.materials:
             saved[ob.name] = list(ob.data.materials)
+            part = ob.get("slopkea_part")
+            part = "G" if part is True else part
             for i, m in enumerate(ob.data.materials):
                 if ob.get("slopkea_neighbour"):
-                    ob.data.materials[i] = blk
-                elif m.get("slopkea_tint"):
-                    ob.data.materials[i] = red
+                    ob.data.materials[i] = flat_mat((0, 0, 0))
                 else:
-                    # Green marks an untinted part the 2D pass works on (see mark_part).
-                    ob.data.materials[i] = grn if ob.get("slopkea_part") else blk
+                    ob.data.materials[i] = flat_mat((1 if m.get("slopkea_tint") else 0,
+                                                     1 if part == "G" else 0, 1 if part == "B" else 0))
     samples, denoise = sc.cycles.samples, sc.cycles.use_denoising
     sc.cycles.samples, sc.cycles.use_denoising = 8, False
     rawm = out_mask + ".raw.png"
