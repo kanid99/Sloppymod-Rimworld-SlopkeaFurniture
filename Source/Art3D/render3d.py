@@ -314,7 +314,8 @@ SCW = {"north": "east", "east": "south", "south": "west", "west": "north"}
 SCCW = {v: k for k, v in SCW.items()}
 SOPP = {"north": "south", "south": "north", "east": "west", "west": "east"}
 S_BACK, S_ARM = 0.28, 0.16
-S_PLINTH, S_SEAT, S_ARM_H, S_BACK_H = 0.10, 0.23, 0.38, 0.56
+S_PLINTH, S_SEAT, S_ARM_H, S_BACK_H = 0.10, 0.26, 0.36, 0.50
+S_J = 0.30           # every seat is framed at this height, north edge and south edge alike
 S_TOP = 0.60
 S_OV = 0.25          # joined runs carry on this far past the cell (the frame crops them)
 
@@ -326,7 +327,7 @@ def sectional_seat(cw, ccw, back, fabric):
     back or against a wall (flush), "p" the side of a seat at right angles (no
     backrest; an all-round cushion and a round post at the shared corner).
 
-    Seats are tiled on the cushion's height (S_SEAT), so everything that runs on
+    Seats are tiled at S_J, so everything that runs on
     into the next seat - plinth, backs, wraps - carries on S_OV past a joined
     edge; the cushion stops at the edge, rounded, which is the crease between two
     seats' cushions."""
@@ -444,18 +445,14 @@ def sectional(facing, cw, ccw, back, context_ok=True):
     state = {facing: "j" if front_j else "o", SOPP[facing]: "j" if back in ("b", "p") else "o",
              SCW[facing]: cw, SCCW[facing]: ccw}
     joined = {s for s, st in state.items() if st == "j"}
-    # Frame an open north edge to what stands there: the backrest (or a wrap, or
-    # the post) if it reaches that edge, else just the arms. Facing north the back
-    # is at the screen bottom; round a post only the post is tall.
-    if back == "p":
-        jside = SCW[facing] if cw == "j" else (SCCW[facing] if ccw == "j" else None)
-        tall_north = jside is not None and "north" in (SOPP[facing], jside)
-    else:
-        tall_north = facing != "north"
+    # Every seat is framed the same way - its north and south edges at S_J -
+    # whatever it is joined to. A frame that followed the seat's own joins drew
+    # neighbours at different scales, and their backs and fronts missed at the
+    # seams. Like vanilla furniture, tops fill the cell and the parts above or
+    # below S_J show as a strip.
     name = f"Sectional_{facing}_{cw}{ccw}{back}"
     raw, rawm, size = S.render(os.path.join(OUT, name + ".png"), os.path.join(OUT, name + "_m.png"),
-                               top=S_SEAT if "north" in joined else (S_TOP if tall_north else S_ARM_H + 0.02),
-                               bottom=S_SEAT if "south" in joined else 0.0)
+                               top=S_J, bottom=S_J)
     notch_pair, context = set(), None
     if notch:
         jside = SCW[facing] if cw == "j" else SCCW[facing]
