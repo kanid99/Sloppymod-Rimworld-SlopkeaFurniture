@@ -308,6 +308,168 @@ def bench(facing, cw, ccw):
            joined=joined)
 
 
+# --- sectional: per-seat variants -----------------------------------------------------
+
+SCW = {"north": "east", "east": "south", "south": "west", "west": "north"}
+SCCW = {v: k for k, v in SCW.items()}
+SOPP = {"north": "south", "south": "north", "east": "west", "west": "east"}
+S_BACK, S_ARM = 0.28, 0.16
+S_PLINTH, S_SEAT, S_ARM_H, S_BACK_H = 0.10, 0.23, 0.38, 0.56
+S_TOP = 0.60
+S_OV = 0.25          # joined runs carry on this far past the cell (the frame crops them)
+
+
+def sectional_seat(cw, ccw, back, fabric):
+    """One seat, built facing south (front -y, back +y); cw is its west side and
+    ccw its east side, each a(rm), j(oined) or c(orner: the seat in front has its
+    back on this side, so the backrest wraps round it). back: "" free, "b" back to
+    back or against a wall (flush), "p" the side of a seat at right angles (no
+    backrest; an all-round cushion and a round post at the shared corner).
+
+    Seats are tiled on the cushion's height (S_SEAT), so everything that runs on
+    into the next seat - plinth, backs, wraps - carries on S_OV past a joined
+    edge; the cushion stops at the edge, rounded, which is the crease between two
+    seats' cushions."""
+    feet_m = S.mat("feet", (46, 42, 40), rough=0.6)
+    # The seat cushions are a shade darker than the backs and arms, as in the
+    # hand-drawn sectional, so the back reads as one band flowing round the seats.
+    seat_m = S.mat("seat", (214, 214, 214), tint=True, rough=0.95)
+    tuft = S.mat("tuft", (150, 150, 150), tint=True, rough=0.9)
+    post = back == "p"
+    front_j = "c" in (cw, ccw)
+    west_j, east_j = cw == "j", ccw == "j"
+    back_j = back in ("b", "p")
+    ov = S_OV
+    X0 = -0.5 - (ov if west_j else 0)
+    X1 = 0.5 + (ov if east_j else 0)
+    Yf = -0.5 - ov if front_j else -0.47
+    Yb = 0.5 + (ov if back_j else 0)
+    parts = []
+    # Plinth (the upholstered base), and dark feet at open front corners.
+    parts.append(S.box("plinth", X0, Yf, 0, X1, Yb, S_PLINTH, fabric, bevel=0.012,
+                       bevel_sides={"top"} | ({"south"} if not front_j else set())
+                       | ({"west"} if not west_j else set()) | ({"east"} if not east_j else set())
+                       | ({"north"} if not back_j else set())))
+    if not front_j:
+        for side, x in (("west", -0.44), ("east", 0.38)):
+            if not (west_j if side == "west" else east_j):
+                parts.append(S.box("foot", x, -0.47, 0, x + 0.06, -0.41, 0.05, feet_m, bevel=0.01))
+    # Cushion: runs on square past every joined edge, like the rest; the crease
+    # between two seats' cushions is a soft groove on the edge (half in each seat).
+    cf = -0.5 if (front_j or post) else -0.45
+    cb = 0.5 if post else 0.5 - S_BACK + 0.04
+    cj = {s for s, j in (("west", west_j), ("east", east_j), ("south", front_j), ("north", post and back_j)) if j}
+    cx0 = -0.5 - (ov if west_j else 0)
+    cx1 = 0.5 + (ov if east_j else 0)
+    cy0 = cf - (ov if front_j else 0)
+    cy1 = cb + (ov if (post and back_j) else 0)
+    notch = None
+    for state, other, side in ((cw, ccw, "west"), (ccw, cw, "east")):
+        if state == "c" and other == "j":
+            notch = "east" if side == "west" else "west"     # the inside corner: front x the joined side
+    if notch:
+        # An L's inside corner: the run's open front and the perpendicular seat's
+        # open front cross at this cell's corner, so the cushion steps back there.
+        nx = 0.45 if notch == "east" else -0.45
+        if notch == "east":
+            parts.append(S.cushion("seat", cx0, cy0, S_PLINTH, nx, cb, S_SEAT, seat_m, puff=0.25, cut={"south"}))
+            parts.append(S.cushion("seat_run", nx - 0.1, -0.45, S_PLINTH, cx1, cb, S_SEAT - 0.004, seat_m,
+                                   puff=0.25, cut={"east"}))
+        else:
+            parts.append(S.cushion("seat", nx, cy0, S_PLINTH, cx1, cb, S_SEAT, seat_m, puff=0.25, cut={"south"}))
+            parts.append(S.cushion("seat_run", cx0, -0.45, S_PLINTH, nx + 0.1, cb, S_SEAT - 0.004, seat_m,
+                                   puff=0.25, cut={"west"}))
+    else:
+        parts.append(S.cushion("seat", cx0, cy0, S_PLINTH, cx1, cy1, S_SEAT, seat_m, puff=0.25, cut=cj))
+    crease_m = S.mat("crease", (160, 160, 160), tint=True, rough=0.95)
+    for side in cj:
+        if side in ("west", "east"):
+            x = -0.5 if side == "west" else 0.5
+            g = S.box("crease", x - 0.012, max(cf, -0.5), S_SEAT - 0.012, x + 0.012, cb - 0.01, S_SEAT + 0.002, crease_m, bevel=0)
+        else:
+            y = -0.5 if side == "south" else 0.5
+            g = S.box("crease", -0.5, y - 0.012, S_SEAT - 0.012, 0.5, y + 0.012, S_SEAT + 0.002, crease_m, bevel=0)
+        g.visible_shadow = False
+        parts.append(g)
+    # Back, arms and wraps: rounded bands, square where they run on.
+    def band(name, x0, y0, x1, y1, h, cut):
+        b = S.cushion(name, x0, y0, S_PLINTH, x1, y1, h, fabric, puff=0.5, cut=cut)
+        parts.append(b)
+        return b
+    bands = []
+    if not post:
+        cut = {s for s, j in (("west", west_j), ("east", east_j), ("north", back_j)) if j}
+        bx0 = X0 if west_j else -0.5
+        bx1 = X1 if east_j else 0.5
+        bands.append(("back", band("back", bx0, 0.5 - S_BACK, bx1, Yb, S_BACK_H, cut)))
+        for state, side in ((cw, "west"), (ccw, "east")):
+            if state in ("a", "c"):
+                w = S_ARM if state == "a" else S_BACK
+                x0, x1 = (-0.5, -0.5 + w) if side == "west" else (0.5 - w, 0.5)
+                y0 = Yf if front_j else -0.45
+                cut2 = {"south"} if front_j else set()
+                h = S_ARM_H if state == "a" else S_BACK_H - 0.004    # never the back's plane
+                bands.append((state, band(side, x0, y0, x1, 0.5, h, cut2)))
+        # Tufting down the back band, on the same thirds everywhere.
+        for t in (-1 / 3, 0.0, 1 / 3):
+            if (cw == "c" and t < -0.25) or (ccw == "c" and t > 0.25):
+                continue
+            parts.append(S.ellipsoid("tuft", (t, 0.5 - S_BACK / 2, S_BACK_H - 0.005), (0.022, 0.022, 0.01), tuft))
+        for state, side in ((cw, "west"), (ccw, "east")):
+            if state == "c":
+                x = -0.5 + S_BACK / 2 if side == "west" else 0.5 - S_BACK / 2
+                for t in (-1 / 3, 0.0):
+                    parts.append(S.ellipsoid("tuft", (x, t, S_BACK_H - 0.005), (0.022, 0.022, 0.01), tuft))
+    else:
+        # The post: a round upholstered column on the corner between the back and
+        # the joined side; every seat round it builds the whole post.
+        jside = "west" if west_j else ("east" if east_j else None)
+        if jside:
+            px_ = -0.5 if jside == "west" else 0.5
+            parts.append(S.cylinder("post", (px_, 0.5, S_PLINTH), (px_, 0.5, S_BACK_H - 0.06), 0.40, fabric, verts=48))
+            cap = S.ellipsoid("post_cap", (px_, 0.5, S_BACK_H - 0.06), (0.40, 0.40, 0.07), fabric, segments=48)
+            parts.append(cap)
+            parts.append(S.ellipsoid("tuft", (px_, 0.5, S_BACK_H + 0.005), (0.03, 0.03, 0.012), tuft))
+    return parts, notch
+
+
+def sectional(facing, cw, ccw, back, context_ok=True):
+    """Slopkea_Sectional_<facing>_<cw><ccw><back>."""
+    S.reset()
+    fabric = S.tinted("fabric", rough=0.95)
+    parts, notch = sectional_seat(cw, ccw, back, fabric)
+    root = S.group(parts)
+    S.face(root, facing)
+    front_j = "c" in (cw, ccw)
+    state = {facing: "j" if front_j else "o", SOPP[facing]: "j" if back in ("b", "p") else "o",
+             SCW[facing]: cw, SCCW[facing]: ccw}
+    joined = {s for s, st in state.items() if st == "j"}
+    # Frame an open north edge to what stands there: the backrest (or a wrap, or
+    # the post) if it reaches that edge, else just the arms. Facing north the back
+    # is at the screen bottom; round a post only the post is tall.
+    if back == "p":
+        jside = SCW[facing] if cw == "j" else (SCCW[facing] if ccw == "j" else None)
+        tall_north = jside is not None and "north" in (SOPP[facing], jside)
+    else:
+        tall_north = facing != "north"
+    name = f"Sectional_{facing}_{cw}{ccw}{back}"
+    raw, rawm, size = S.render(os.path.join(OUT, name + ".png"), os.path.join(OUT, name + "_m.png"),
+                               top=S_SEAT if "north" in joined else (S_TOP if tall_north else S_ARM_H + 0.02),
+                               bottom=S_SEAT if "south" in joined else 0.0)
+    notch_pair, context = set(), None
+    if notch:
+        jside = SCW[facing] if cw == "j" else SCCW[facing]
+        cside = SCW[facing] if cw == "c" else SCCW[facing]
+        pair = {facing, jside}
+        notch_pair = {(next(p for p in pair if p in ("north", "south")), next(p for p in pair if p in ("east", "west")))}
+        # Outline against the two real neighbours: the run beside us, and the seat
+        # in front, which faces away from our wrapped side.
+        context = {jside: os.path.join(OUT, f"Sectional_{facing}_jj.png"),
+                   facing: os.path.join(OUT, f"Sectional_{SOPP[cside]}_jj.png")}
+    finish(raw, rawm, size, os.path.join(OUT, name + ".png"), os.path.join(OUT, name + "_m.png"),
+           joined=joined, notch=notch_pair, context=context)
+
+
 # --- dining table: the 16 join variants --------------------------------------------
 
 BITS = {"north": 1, "east": 2, "south": 4, "west": 8}
@@ -590,7 +752,7 @@ def corner_variants():
 
 
 if __name__ == "__main__":
-    every = ["papasan", "rocker", "glider", "swing", "swingrattan", "swingplatform", "bench", "table", "desk", "divider", "planter"]
+    every = ["papasan", "rocker", "glider", "swing", "swingrattan", "swingplatform", "bench", "table", "desk", "divider", "planter", "sectional"]
     which = [a for a in sys.argv[1:] if a not in _args] or list(every)
     if all(w.startswith("facing=") for w in which):
         which += every
@@ -615,6 +777,16 @@ if __name__ == "__main__":
             for cw in "oj":
                 for ccw in "oj":
                     bench(f, cw, ccw)
+    if "sectional" in which:
+        combos = [(cw, ccw, b) for cw in "ajc" for ccw in "ajc" for b in ("", "b", "p")]
+        plain = [c for c in combos if not ({c[0], c[1]} == {"c", "j"})]
+        for f in (only or FACINGS):           # plain seats first: the L corners outline against them
+            for cw, ccw, b in plain:
+                sectional(f, cw, ccw, b)
+        for f in (only or FACINGS):
+            for cw, ccw, b in combos:
+                if {cw, ccw} == {"c", "j"}:
+                    sectional(f, cw, ccw, b)
     if "divider" in which:
         for i in range(16):
             divider(i)

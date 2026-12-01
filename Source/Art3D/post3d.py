@@ -70,6 +70,31 @@ def finish(raw, rawm, size_cells, out_png, out_mask, joined=(), ring=RING_PX, pa
     thr = lambda im: im.point(lambda v: 255 if v > 127 else 0)
     own = thr(img.getchannel("A"))
     union = ImageChops.lighter(own, thr(m.getchannel("A")))     # with the neighbours
+    if notch and context:
+        # An inside corner whose neighbours are framed differently (an open front
+        # squeezes its cell) can leave them empty further from the corner than
+        # this tile's own geometry steps back. Cut this tile back to exactly where
+        # both real neighbours are empty, so the ring turns the corner on their
+        # line and never runs down a joined edge.
+        W, H = size
+        for ns, ew in notch:
+            nbv, nbh = context.get(ns), context.get(ew)
+            if not (nbv and nbh):
+                continue
+            av = thr(Image.open(nbv).convert("RGBA").getchannel("A").resize(size, Image.LANCZOS))
+            ah = thr(Image.open(nbh).convert("RGBA").getchannel("A").resize(size, Image.LANCZOS))
+            # Along the vertical neighbour's edge next to us, from the corner inwards.
+            row = H - 1 if ns == "north" else 0
+            xs = range(W - 1, -1, -1) if ew == "east" else range(W)
+            cols = next((n for n, x in enumerate(xs) if av.getpixel((x, row)) > 127), W)
+            col = 0 if ew == "east" else W - 1
+            ys = range(H) if ns == "north" else range(H - 1, -1, -1)
+            rows = next((n for n, y in enumerate(ys) if ah.getpixel((col, y)) > 127), H)
+            if cols and rows:
+                x0, x1 = (W - cols, W) if ew == "east" else (0, cols)
+                y0, y1 = (0, rows) if ns == "north" else (H - rows, H)
+                ImageDraw.Draw(own).rectangle([x0, y0, x1 - 1, y1 - 1], fill=0)
+                ImageDraw.Draw(union).rectangle([x0, y0, x1 - 1, y1 - 1], fill=0)
     img.putalpha(own)
 
     pad = CELL_PX * k // 4
@@ -117,8 +142,9 @@ def finish(raw, rawm, size_cells, out_png, out_mask, joined=(), ring=RING_PX, pa
 
     # Mask: red where the stuff colour goes. Neighbours are black in the mask pass,
     # so the red channel is this tile's only.
+    # The ring stays in the mask where it lies over tinted parts: tinting black
+    # leaves it black, and the stuff mask then covers the whole piece.
     red = ImageChops.multiply(thr(m.getchannel("R")), own)
-    red = ImageChops.subtract(red, ring_px)
     if out_mask:
         Image.merge("RGB", (red, Image.new("L", size, 0), Image.new("L", size, 0))).resize(
             final, Image.LANCZOS).save(out_mask)

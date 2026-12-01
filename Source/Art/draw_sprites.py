@@ -650,6 +650,13 @@ def art3d_targets():
                 yield f"Bench_{f}_{cw}{ccw}", b, b + "_m"
         # The def's own Graphic_Multi (blueprint, minified, ghost) is the lone bench.
         yield f"Bench_{f}_oo", f"{ROOT}/Bench/Slopkea_Bench_{f}", f"{ROOT}/Bench/Slopkea_Bench_{f}m"
+        for cw in "ajc":
+            for ccw in "ajc":
+                for back in ("", "b", "p"):
+                    v = f"{f}_{cw}{ccw}{back}"
+                    yield f"Sectional_{v}", f"{SECT_DIR}/Slopkea_Sectional_{v}", f"{SECT_DIR}/Slopkea_Sectional_{v}_m"
+        # The def's own Graphic_Multi (blueprint, minified, ghost) is the free-standing seat.
+        yield f"Sectional_{f}_aa", f"{SECT_DIR}/Slopkea_Sectional_{f}", f"{SECT_DIR}/Slopkea_Sectional_{f}m"
     from slopkea_units import corner_variants, variant_name
     for i, c in [(i, 0) for i in range(16)] + list(corner_variants()):
         v = variant_name(i, c)
