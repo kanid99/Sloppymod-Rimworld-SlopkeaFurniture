@@ -11,6 +11,7 @@ python3.13 Source/Art/draw_sprites.py          # draws the 2D art, then place_3d
 python3.13 Source/Art/verify_art.py
 python3.13 Source/Art3D/seamcheck.py           # sectional: how well every seam between seats lines up
 python3.13 Source/Art3D/seamcheck_shapes.py    # table, desk, planter, divider, bench in L/T/U/plus shapes
+python3.13 Source/Art3D/pit_layout.py OUT.png  # conversation pits (floor + seats) and their seams
 python3.13 Source/Art3D/sect_layout.py PREFIX OUT.png   # sofa, L, U, island, post and column layouts
 ```
 
@@ -41,4 +42,9 @@ becomes which texture is `art3d_targets()` in `Source/Art/draw_sprites.py`.
   north/south edge the camera sees past the cell, so joined parts run on that far (the
   height times the tilt), and the invisible neighbours are built with the joins they
   really have. Check with the two seamcheck scripts after any change.
+* **The pit shares one frame.** Floor and seats are neighbours, so every pit cell is framed
+  at the room floor's height; the lip is room floor, so it gets no outline.
+* **No shared planes.** Two faces in one plane shade each other black: invisible neighbours
+  sit a hair low (and, in the pit, their walls a hair thinner), and walls that cross stop
+  short of each other.
 * **Views are model turns.** The camera and the light never move; the model is turned.

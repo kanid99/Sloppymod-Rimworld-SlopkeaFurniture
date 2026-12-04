@@ -47,7 +47,7 @@ def _padded(a, joined, pad, notch=()):
 
 
 def finish(raw, rawm, size_cells, out_png, out_mask, joined=(), ring=RING_PX, paint2d=None, notch=(),
-           context=None):
+           context=None, ringless=None):
     """`paint2d(rgb, parts, k)`, if given, is the hand-drawn step: it gets the
     shaded render (RGB, at k times the final size) and `parts`, the regions of
     the parts flagged with scene3d.mark_part ({"G": L image, "B": L image}), and
@@ -136,6 +136,8 @@ def finish(raw, rawm, size_cells, out_png, out_mask, joined=(), ring=RING_PX, pa
     for _ in range(ring):
         er = er.filter(ImageFilter.MinFilter(3))
     ring_px = ImageChops.subtract(own, crop(er))
+    if ringless:
+        ring_px = ImageChops.subtract(ring_px, ImageChops.multiply(thr(m.getchannel(ringless)), own))
     rgb.paste((0, 0, 0), (0, 0), ring_px)
     rgb.putalpha(own)
     rgb.resize(final, Image.LANCZOS).save(out_png)

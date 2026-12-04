@@ -657,6 +657,17 @@ def art3d_targets():
                     yield f"Sectional_{v}", f"{SECT_DIR}/Slopkea_Sectional_{v}", f"{SECT_DIR}/Slopkea_Sectional_{v}_m"
         # The def's own Graphic_Multi (blueprint, minified, ghost) is the free-standing seat.
         yield f"Sectional_{f}_aa", f"{SECT_DIR}/Slopkea_Sectional_{f}", f"{SECT_DIR}/Slopkea_Sectional_{f}m"
+    PIT = f"{ROOT}/Pit"
+    for f in FACINGS:
+        for cw in "ajc":
+            for ccw in "ajc":
+                for back in ("", "b", "p"):
+                    v = f"{f}_{cw}{ccw}{back}"
+                    yield f"PitSeat_{v}", f"{PIT}/Slopkea_PitSeat_{v}", f"{PIT}/Slopkea_PitSeat_{v}_m"
+        yield f"PitSeat_{f}_aa", f"{PIT}/Slopkea_PitSeat_{f}", f"{PIT}/Slopkea_PitSeat_{f}m"
+    from draw_modular import rug_variants
+    for i, c in rug_variants():
+        yield f"Pit_{i}_{c}", f"{PIT}/Slopkea_Pit_{i}_{c}", f"{PIT}/Slopkea_Pit_{i}_{c}_m"
     from slopkea_units import corner_variants, variant_name
     for i, c in [(i, 0) for i in range(16)] + list(corner_variants()):
         v = variant_name(i, c)

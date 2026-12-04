@@ -320,7 +320,7 @@ S_TOP = 0.60
 S_OV = 0.25          # joined runs carry on this far past the cell (the frame crops them)
 
 
-def sectional_seat(cw, ccw, back, fabric):
+def sectional_seat(cw, ccw, back, fabric, feet=True, ov=S_OV):
     """One seat, built facing south (front -y, back +y); cw is its west side and
     ccw its east side, each a(rm), j(oined) or c(orner: the seat in front has its
     back on this side, so the backrest wraps round it). back: "" free, "b" back to
@@ -340,7 +340,6 @@ def sectional_seat(cw, ccw, back, fabric):
     front_j = "c" in (cw, ccw)
     west_j, east_j = cw == "j", ccw == "j"
     back_j = back in ("b", "p")
-    ov = S_OV
     X0 = -0.5 - (ov if west_j else 0)
     X1 = 0.5 + (ov if east_j else 0)
     Yf = -0.5 - ov if front_j else -0.47
@@ -351,7 +350,7 @@ def sectional_seat(cw, ccw, back, fabric):
                        bevel_sides={"top"} | ({"south"} if not front_j else set())
                        | ({"west"} if not west_j else set()) | ({"east"} if not east_j else set())
                        | ({"north"} if not back_j else set())))
-    if not front_j:
+    if feet and not front_j:
         for side, x in (("west", -0.44), ("east", 0.38)):
             if not (west_j if side == "west" else east_j):
                 parts.append(S.box("foot", x, -0.47, 0, x + 0.06, -0.41, 0.05, feet_m, bevel=0.01))
@@ -465,6 +464,136 @@ def sectional(facing, cw, ccw, back, context_ok=True):
                    facing: os.path.join(OUT, f"Sectional_{SOPP[cside]}_jj.png")}
     finish(raw, rawm, size, os.path.join(OUT, name + ".png"), os.path.join(OUT, name + "_m.png"),
            joined=joined, notch=notch_pair, context=context)
+
+
+# --- SÄNKA conversation pit: sunken floor and built-in seats --------------------------
+
+PIT_D = 0.40         # how far the pit sinks below the room floor
+PIT_W = 0.10         # the step-down wall, and the room floor's lip on top of it
+PIT_OV = PIT_D * S.LIFT + 0.08   # framed at the room floor, a cell sees this far past its edge
+PLASTER = (232, 228, 220)
+
+
+def pit_floor_cell(cx, cy, joined, carpet, notch=(), ov=PIT_OV, dz=0.0):
+    """One cell of the sunken floor: carpet (the stuff) at -PIT_D, and on every open
+    side the step-down wall, its top the room floor's lip (plaster, untinted). At
+    an inside corner the room floor pokes into the pit, so the walls turn there."""
+    plaster = S.mat("plaster", PLASTER, rough=0.9)
+    pile = S.mat("pile", (168, 168, 168), tint=True, rough=1.0)
+    open_sides = set(BITS) - joined
+    x0, x1, y0, y1 = cx - 0.5, cx + 0.5, cy - 0.5, cy + 0.5
+    tx0, tx1 = x0 - (ov if "west" in joined else 0), x1 + (ov if "east" in joined else 0)
+    ty0, ty1 = y0 - (ov if "south" in joined else 0), y1 + (ov if "north" in joined else 0)
+    D = PIT_D - dz                                         # neighbours sit a hair low: no shared plane
+    w = PIT_W + (1.5 * dz if dz else 0.0)                  # ...and their walls a hair thinner
+    parts = [S.box("carpet", tx0, ty0, -D - 0.05, tx1, ty1, -D, carpet, bevel=0)]
+    for k in range(6):                                     # carpet pile: faint rows
+        y = y0 + (k + 0.5) / 6
+        g = S.box("pile", tx0, y - 0.004, -D - 0.002, tx1, y + 0.004, -D + 0.002, pile, bevel=0)
+        g.visible_shadow = False
+        parts.append(g)
+    for side in open_sides:
+        if side in ("north", "south"):
+            yy = (y1 - w, y1) if side == "north" else (y0, y0 + w)
+            parts.append(S.box("wall", tx0, yy[0], -D - 0.05, tx1, yy[1], dz, plaster, bevel=0.01,
+                               bevel_sides={"top", {"north": "south", "south": "north"}[side]}))
+        else:
+            # Side walls stop where an end wall runs across: overlapping tops in one
+            # plane shade each other black.
+            xx = (x1 - w, x1) if side == "east" else (x0, x0 + w)
+            sy0 = y0 + w if "south" in open_sides else ty0
+            sy1 = y1 - w if "north" in open_sides else ty1
+            parts.append(S.box("wall", xx[0], sy0, -D - 0.05, xx[1], sy1, dz, plaster, bevel=0.01,
+                               bevel_sides={"top", {"east": "west", "west": "east"}[side]}))
+    for ns, ew in notch:
+        px0 = x1 - w if ew == "east" else x0
+        py0 = y1 - w if ns == "north" else y0
+        parts.append(S.box("corner", px0, py0, -D - 0.05, px0 + w, py0 + w, dz, plaster, bevel=0.01,
+                           bevel_sides={"top", "south" if ns == "north" else "north", "west" if ew == "east" else "east"}))
+    return parts
+
+
+def pit_floor(i, c):
+    """Slopkea_Pit_<i>_<c>: side bits i, rug corner bits c (an inside corner: both
+    sides joined, the diagonal not). Every pit cell - floor and seats - is framed
+    at the room floor's height, north edge and south edge alike, so they all meet
+    at the same scale. The lip is the room floor, so there is no outline round
+    the outside of the pit."""
+    S.reset()
+    carpet = S.tinted("carpet", rough=1.0)
+    joined = {s for s, b in BITS.items() if i & b}
+    notch = {pair for pair, b in DIAG.items() if c & b}
+    pit_floor_cell(0, 0, joined, carpet, notch)
+    for side in joined:
+        dx, dy = OFFSET[side]
+        nb = {s for s, b in BITS.items() if neighbour_bits(i, c, side) & b}
+        S.shadow_only(pit_floor_cell(dx, dy, nb, carpet, ov=0, dz=-0.002))
+    name = f"Pit_{i}_{c}"
+    raw, rawm, size = S.render(os.path.join(OUT, name + ".png"), os.path.join(OUT, name + "_m.png"),
+                               top=0.0, bottom=0.0)
+    finish(raw, rawm, size, os.path.join(OUT, name + ".png"), os.path.join(OUT, name + "_m.png"),
+           joined=set(BITS))
+
+
+def pit_seat(facing, cw, ccw, back):
+    """Slopkea_PitSeat_<facing>_<cw><ccw><back>: the sectional's seat, built in -
+    no feet, sunk to the pit floor. Along its back (when free) and its arm and
+    corner ends it sits against the pit wall, and the room floor's lip runs over
+    those edges, so they get no outline."""
+    S.reset()
+    fabric = S.tinted("fabric", rough=0.95)
+    plaster = S.mat("plaster", PLASTER, rough=0.9)
+    parts, notch = sectional_seat(cw, ccw, back, fabric, feet=False, ov=PIT_OV)
+    seat = S.group(parts, "seat")
+    rims = ({"north"} if back == "" else set()) | ({"west"} if cw in "ac" else set()) | ({"east"} if ccw in "ac" else set())
+    w = PIT_W
+    xl = -0.5 + (w if "west" in rims else 0)
+    xr = 0.5 - (w if "east" in rims else 0)
+    yb = 0.5 - (w if "north" in rims else 0)
+    yf = -0.5
+    seat.scale = (xr - xl, yb - yf, 1)                     # the seat fits inside the walls
+    seat.location = ((xl + xr) / 2, (yf + yb) / 2, -PIT_D)
+    walls = []
+    west_j, east_j = cw == "j", ccw == "j"
+    for side in rims:
+        if side == "north":
+            walls.append(S.box("wall", -0.5 - (PIT_OV if west_j else 0), 0.5 - w, -PIT_D - 0.05,
+                               0.5 + (PIT_OV if east_j else 0), 0.5, 0.0, plaster, bevel=0.01, bevel_sides={"top", "south"}))
+        else:
+            x0 = 0.5 - w if side == "east" else -0.5
+            front_j = "c" in (cw, ccw)
+            # An end wall stops where the back wall runs across (tops in one plane
+            # would shade each other black).
+            top_y = 0.5 - w if "north" in rims else 0.5 + (PIT_OV if back in ("b", "p") else 0)
+            walls.append(S.box("wall", x0, -0.5 - (PIT_OV if front_j else 0), -PIT_D - 0.05, x0 + w,
+                               top_y, 0.0, plaster, bevel=0.01,
+                               bevel_sides={"top", "west" if side == "east" else "east"}))
+    S.mark_part(walls, "G")                                # no outline on the walls (finish: ringless)
+    root = S.group([seat] + walls)
+    S.face(root, facing)
+    front_j = "c" in (cw, ccw)
+    state = {facing: "j" if front_j else "o", SOPP[facing]: "j" if back in ("b", "p") else "o",
+             SCW[facing]: cw, SCCW[facing]: ccw}
+    joined = {s for s, st in state.items() if st == "j"}
+    turn = {"north": {"south": "south", "north": "north", "east": "east", "west": "west"}}
+    rot = {"south": 0, "west": 1, "north": 2, "east": 3}[facing]
+    order = ["south", "west", "north", "east"]
+    def screen(model_side):                                # model frame (built facing south) to screen
+        return order[(order.index(model_side) + rot) % 4]
+    rim_screen = {screen(sd) for sd in rims}
+    name = f"PitSeat_{facing}_{cw}{ccw}{back}"
+    raw, rawm, size = S.render(os.path.join(OUT, name + ".png"), os.path.join(OUT, name + "_m.png"),
+                               top=0.0, bottom=0.0)
+    notch_pair, context = set(), None
+    if notch:
+        jside = SCW[facing] if cw == "j" else SCCW[facing]
+        cside = SCW[facing] if cw == "c" else SCCW[facing]
+        pair = {facing, jside}
+        notch_pair = {(next(p for p in pair if p in ("north", "south")), next(p for p in pair if p in ("east", "west")))}
+        context = {jside: os.path.join(OUT, f"PitSeat_{facing}_jj.png"),
+                   facing: os.path.join(OUT, f"PitSeat_{SOPP[cside]}_jj.png")}
+    finish(raw, rawm, size, os.path.join(OUT, name + ".png"), os.path.join(OUT, name + "_m.png"),
+           joined=joined | rim_screen, notch=notch_pair, context=context, ringless="G")
 
 
 # --- dining table: the 16 join variants --------------------------------------------
@@ -758,7 +887,7 @@ def corner_variants():
 
 
 if __name__ == "__main__":
-    every = ["papasan", "rocker", "glider", "swing", "swingrattan", "swingplatform", "bench", "table", "desk", "divider", "planter", "sectional"]
+    every = ["papasan", "rocker", "glider", "swing", "swingrattan", "swingplatform", "bench", "table", "desk", "divider", "planter", "sectional", "pit"]
     which = [a for a in sys.argv[1:] if a not in _args] or list(every)
     if all(w.startswith("facing=") for w in which):
         which += every
@@ -793,6 +922,21 @@ if __name__ == "__main__":
             for cw, ccw, b in combos:
                 if {cw, ccw} == {"c", "j"}:
                     sectional(f, cw, ccw, b)
+    if "pit" in which:
+        from itertools import product
+        for i in range(16):
+            for c in range(16):
+                if all(not c & b or ({ns, ew} <= {s for s, bb in BITS.items() if i & bb}) for (ns, ew), b in DIAG.items()):
+                    pit_floor(i, c)
+        combos = [(cw, ccw, b) for cw in "ajc" for ccw in "ajc" for b in ("", "b", "p")]
+        for f in (only or FACINGS):
+            for cw, ccw, b in combos:
+                if {cw, ccw} != {"c", "j"}:
+                    pit_seat(f, cw, ccw, b)
+        for f in (only or FACINGS):
+            for cw, ccw, b in combos:
+                if {cw, ccw} == {"c", "j"}:
+                    pit_seat(f, cw, ccw, b)
     if "divider" in which:
         for i in range(16):
             divider(i)
