@@ -664,6 +664,16 @@ def art3d_targets():
                     b = f"{ROOT}/{kind}/Slopkea_{kind}_{f}_{cw}{ccw}"
                     yield f"{kind}_{f}_{cw}{ccw}", b, b + "_m"
             yield f"{kind}_{f}_oo", f"{ROOT}/{kind}/Slopkea_{kind}_{f}", f"{ROOT}/{kind}/Slopkea_{kind}_{f}m"
+    K = f"{ROOT}/Kitchen"
+    for f in FACINGS:
+        for m in ("Cabinet", "Sink", "Hob", "Hutch", "Oven", "Fridge", "WallCab"):
+            for cw in "oj":
+                for ccw in "oj":
+                    for b in ("", "b"):
+                        v = f"{m}_{f}_{cw}{ccw}{b}"
+                        yield v, f"{K}/Slopkea_{v}", f"{K}/Slopkea_{v}_m"
+            if m != "WallCab":                     # the def graphics: the free-standing unit
+                yield f"{m}_{f}_oo", f"{K}/Slopkea_{m}_{f}", f"{K}/Slopkea_{m}_{f}m"
     from draw_modular import rug_variants as _rv
     for i, c in _rv():
         yield f"Rug_{i}_{c}", f"{ROOT}/Rug/Slopkea_Rug_{i}_{c}", None         # all stuff: Cutout, no mask

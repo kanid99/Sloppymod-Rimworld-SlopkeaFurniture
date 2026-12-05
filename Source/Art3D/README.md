@@ -12,6 +12,7 @@ python3.13 Source/Art/verify_art.py
 python3.13 Source/Art3D/seamcheck.py           # sectional: how well every seam between seats lines up
 python3.13 Source/Art3D/seamcheck_shapes.py    # table, desk, planter, divider, bench in L/T/U/plus shapes
 python3.13 Source/Art3D/pit_layout.py OUT.png  # conversation pits (floor + seats) and their seams
+python3.13 Source/Art3D/seamcheck_kitchen.py   # kitchen runs, side by side and stacked
 python3.13 Source/Art3D/sect_layout.py PREFIX OUT.png   # sofa, L, U, island, post and column layouts
 ```
 

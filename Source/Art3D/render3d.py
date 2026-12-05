@@ -759,6 +759,192 @@ def storage(kind, facing, cw, ccw):
            joined=joined)
 
 
+# --- kitchen: counters, tall units and wall cabinets ------------------------------------
+
+K_COUNTER = ("Cabinet", "Sink", "Hob")
+K_TALL = ("Hutch", "Oven", "Fridge")
+K_H = {"counter": 0.46, "tall": 1.10, "WallCab": 1.40}
+K_STRIP = {"counter": 0.27, "tall": UNIT_STRIP, "WallCab": 0.30}   # how far down an open south side shows
+STONE = (218, 215, 208)
+K_PLATE, K_BURNER = (108, 110, 114), (40, 40, 42)
+K_STEEL, K_STEEL_LIT, K_STEEL_DARK = (172, 180, 188), (214, 220, 226), (104, 110, 118)
+K_COLD = (120, 190, 230)
+
+
+def kitchen_unit(module, cw, ccw, back, wood):
+    """One kitchen module, built facing south (front -y): cw is its west side, ccw
+    its east, o(pen) or j(oined to the next module of the run); back = against a
+    wall, so it runs flush to it. Carcass, doors and plinth take the stuff; the
+    worktop is stone and the fittings steel."""
+    stone = S.mat("stone", STONE, rough=0.45)
+    steel = S.mat("steel", K_STEEL, rough=0.3, metal=0.6)
+    steel_dark = S.mat("steel_dark", K_STEEL_DARK, rough=0.4, metal=0.5)
+    plinth_m = S.mat("plinth", (110, 110, 110), tint=True, rough=0.8)
+    wj, ej = cw == "j", ccw == "j"
+    # Framed at its top, a unit looks past a joined edge by (top - lowest top
+    # surface) x tilt: the hutch's worktop sits far below its shelving, so its
+    # run carries on that much further.
+    ov = (K_H["tall"] - K_H["counter"]) * S.LIFT + 0.08 if module == "Hutch" else 0.05
+    E = UNIT_EDGE
+    X0 = -0.5 - ov if wj else -0.5 + E
+    X1 = 0.5 + ov if ej else 0.5 - E
+    Y0 = -0.5 + E
+    Y1 = 0.5 + 0.05 if back else 0.5 - E                   # flush to the wall (the long run-on is for sides)
+    tall = module in K_TALL
+    H = K_H["tall"] if tall else K_H["counter"]
+    Hc = K_H["counter"]                                    # the counter height (hutch worktop too)
+    side_bev = ({"west"} if not wj else set()) | ({"east"} if not ej else set()) | ({"north"} if not back else set())
+    parts = []
+
+    def doors(z0, z1, handles=True):
+        """Door fronts every half cell (the same on a cell boundary as inside one)."""
+        for dx0, dx1 in ((-0.5 + (0.006 if wj else E + 0.006), -0.006), (0.006, 0.5 - (0.006 if ej else E + 0.006))):
+            parts.append(S.box("door", dx0, Y0, z0, dx1, Y0 + 0.02, z1, wood, bevel=0.005))
+            if handles:
+                hx = dx1 - 0.06 if dx0 < 0 else dx0 + 0.06
+                parts.append(S.box("handle", hx - 0.008, Y0 - 0.003, z1 - 0.14, hx + 0.008, Y0 + 0.002, z1 - 0.04,
+                                   steel_dark, bevel=0.003))
+
+    body_top = Hc - 0.04 if (not tall or module == "Hutch") else H
+    if module == "Sink":
+        body_top = Hc - 0.21                               # under the basin: the hole must look into steel
+    parts.append(S.box("plinth", X0 + (0 if wj else 0.02), Y0 + 0.05, 0, X1 - (0 if ej else 0.02), Y1, 0.06, plinth_m, bevel=0))
+    # The carcass comes out nearly flush with the door fronts, so in a side view
+    # the front is one straight edge, not doors and the gaps between them.
+    parts.append(S.box("carcass", X0, Y0 + 0.004, 0.06, X1, Y1, body_top, wood, bevel=0.008,
+                       bevel_sides=side_bev | ({"top"} if tall and module != "Hutch" else set())))
+    if not tall or module == "Hutch":
+        doors(0.08, Hc - 0.06)
+        # The worktop: stone, a hair over the front; the sink's is cut round its basin.
+        wt = lambda x0, y0, x1, y1: parts.append(S.box("worktop", x0, y0, Hc - 0.04, x1, y1, Hc, stone, bevel=0.006,
+                                                    bevel_sides={"top", "south"} | side_bev))
+        if module == "Sink":
+            bx0, bx1, by0, by1 = -0.31, 0.31, -0.24, 0.20
+            wt(X0, Y0 - 0.012, X1, by0)
+            wt(X0, by1, X1, Y1)
+            wt(X0, by0, bx0, by1)
+            wt(bx1, by0, X1, by1)
+            # The basin: steel walls and floor, open at the top.
+            brushed = S.mat("brushed", K_STEEL, rough=0.6, metal=0.5)        # no hard glare in the bowl
+            parts.append(S.box("basin", bx0, by0, Hc - 0.20, bx1, by1, Hc - 0.18, brushed, bevel=0))
+            for wx0, wy0, wx1, wy1 in ((bx0, by0, bx1, by0 + 0.01), (bx0, by1 - 0.01, bx1, by1),
+                                       (bx0, by0, bx0 + 0.01, by1), (bx1 - 0.01, by0, bx1, by1)):
+                parts.append(S.box("basin_wall", wx0, wy0, Hc - 0.20, wx1, wy1, Hc - 0.004, brushed, bevel=0))
+            parts.append(S.box("rim", bx0 - 0.02, by0 - 0.02, Hc - 0.003, bx1 + 0.02, by0, Hc + 0.004,
+                               S.mat("steel_lit", K_STEEL_LIT, rough=0.25, metal=0.6), bevel=0.002))
+            parts.append(S.cylinder("drain", (0, -0.02, Hc - 0.181), (0, -0.02, Hc - 0.178), 0.03, steel_dark, verts=16))
+            # Tap at the back, the spout reaching over the basin.
+            parts.append(S.cylinder("tap", (0, 0.27, Hc), (0, 0.27, Hc + 0.12), 0.025, steel, verts=16))
+            parts.append(S.curve_path("spout", [(0, 0.27, Hc + 0.11), (0, 0.22, Hc + 0.17), (0, 0.10, Hc + 0.15),
+                                                (0, 0.06, Hc + 0.10)], 0.016, steel))
+        else:
+            wt(X0, Y0 - 0.012, X1, Y1 if module != "Hutch" else Y1)
+        if module == "Hob":
+            plate = S.mat("plate", K_PLATE, rough=0.35, metal=0.3)
+            parts.append(S.box("hob", -0.37, -0.36, Hc - 0.002, 0.37, 0.34, Hc + 0.008, plate, bevel=0.006))
+            burner = S.mat("burner", K_BURNER, rough=0.5)
+            ring = S.mat("ring", (96, 92, 94), rough=0.4, metal=0.4)
+            for x in (-0.18, 0.18):
+                for y in (0.17, -0.12):
+                    parts.append(S.cylinder("burner", (x, y, Hc + 0.008), (x, y, Hc + 0.014), 0.13, burner, verts=32))
+                    parts.append(S.torus("ring", (x, y, Hc + 0.015), 0.09, 0.008, ring))
+                    parts.append(S.cylinder("cap", (x, y, Hc + 0.014), (x, y, Hc + 0.022), 0.045, ring, verts=24))
+            for t in (-0.27, -0.17, 0.17, 0.27):                    # controls along the front
+                parts.append(S.cylinder("knob", (t, -0.30, Hc + 0.008), (t, -0.30, Hc + 0.024), 0.022, steel_dark, verts=16))
+            parts.append(S.box("slot", -0.10, -0.31, Hc + 0.008, 0.10, -0.29, Hc + 0.012, steel, bevel=0))
+        if module == "Hutch":
+            # Upper shelving at the back; plates on the worktop in front of it.
+            U = 0.36
+            parts.append(S.box("upper", X0, Y1 - U, Hc, X1, Y1, H, wood, bevel=0.008, bevel_sides=side_bev | {"top", "south"}))
+            # End cheeks at the open ends of a run, full height and full depth, so the
+            # niche is framed and the unit reads as one box from every side.
+            for side, open_ in (("west", not wj), ("east", not ej)):
+                if open_:
+                    # A hair outside the carcass and shelving: their end faces would
+                    # share its plane and shade it black.
+                    cx0 = X0 - 0.003 if side == "west" else X1 - 0.037
+                    cheek = S.box("cheek", cx0, Y0 - 0.012, Hc - 0.04, cx0 + 0.04, Y1, H, wood, bevel=0.006,
+                                  bevel_sides={"top", "south", side})
+                    # It casts no shadow on the worktop: the next cell of a run can't
+                    # know it is there, and the worktop would change tone at the seam.
+                    cheek.visible_shadow = False
+                    parts.append(cheek)
+            china = S.mat("china", (246, 246, 242), rough=0.3)
+            rim = S.mat("china_rim", (196, 196, 190), rough=0.3)
+            # The same spots in every cell, and only this cell's: a plate past a
+            # joined edge would show twice, once here and once in its own cell.
+            xs = (-0.30, 0.0, 0.30)
+            for x in xs:
+                parts.append(S.cylinder("plate", (x, -0.17, Hc), (x, -0.17, Hc + 0.012), 0.085, rim, verts=32))
+                parts.append(S.cylinder("plate_in", (x, -0.17, Hc + 0.012), (x, -0.17, Hc + 0.014), 0.058, china, verts=32))
+    elif module == "Oven":
+        doors(0.08, 0.40)
+        parts.append(S.box("fascia", -0.36, Y0 - 0.001, 0.46, 0.36, Y0 + 0.02, H - 0.08, steel, bevel=0.004))
+        parts.append(S.box("glass", -0.28, Y0 - 0.003, 0.52, 0.28, Y0 + 0.0, H - 0.22, S.mat("glass", K_BURNER, rough=0.15), bevel=0.002))
+        parts.append(S.cylinder("bar", (-0.24, Y0 - 0.002, H - 0.14), (0.24, Y0 - 0.002, H - 0.14), 0.007, steel_dark, verts=12))
+        parts.append(S.box("controls", -0.30, Y0 - 0.003, H - 0.075, 0.30, Y0 + 0.01, H - 0.035, steel_dark, bevel=0.002))
+    else:                                                  # Fridge
+        parts.append(S.box("door", -0.5 + (0.006 if wj else E + 0.006), Y0, 0.08,
+                           0.5 - (0.006 if ej else E + 0.006), Y0 + 0.02, H - 0.03, wood, bevel=0.008))
+        parts.append(S.box("handle", 0.33, Y0 - 0.003, 0.55, 0.35, Y0 + 0.002, H - 0.12, steel_dark, bevel=0.002))
+        cold = S.mat("cold", K_COLD, rough=0.3)
+        parts.append(S.ellipsoid("light", (-0.36, Y0 - 0.002, H - 0.10), (0.018, 0.006, 0.018), cold))
+        for k in range(3):                                 # the vent grille at the back of the top
+            y = 0.30 + k * 0.045
+            parts.append(S.box("vent", -0.22, y, H - 0.002, 0.22, y + 0.02, H + 0.002, steel_dark, bevel=0))
+    return parts
+
+
+def wall_cabinets(cw, ccw, back, wood):
+    """The wall cabinets: a run of cabinets hung over the back of a counter, built
+    facing south. Drawn as an overlay: only the cabinets, the counter shows round
+    them."""
+    wj, ej = cw == "j", ccw == "j"
+    ov = 0.05
+    X0 = -0.5 - ov if wj else -0.5 + 0.02
+    X1 = 0.5 + ov if ej else 0.5 - 0.02
+    Y1 = 0.5 + ov if back else 0.5 - 0.02
+    H = K_H["WallCab"]
+    D = 0.30
+    parts = [S.box("wallcab", X0, Y1 - D + 0.02, H - 0.40, X1, Y1, H, wood, bevel=0.008,
+                   bevel_sides={"top", "south"} | ({"west"} if not wj else set()) | ({"east"} if not ej else set()))]
+    for dx0, dx1 in ((-0.5 + 0.006 if wj else -0.5 + 0.026, -0.006), (0.006, 0.5 - 0.006 if ej else 0.5 - 0.026)):
+        parts.append(S.box("door", dx0, Y1 - D, H - 0.38, dx1, Y1 - D + 0.02, H - 0.02, wood, bevel=0.005))
+    return parts
+
+
+def kitchen(module, facing, cw, ccw, back):
+    """Slopkea_<module>_<facing>_<cw><ccw>[b]. Framed like the storage: the top at
+    the north edge, down K_STRIP at an open south edge. Every module of a kind
+    (counters, tall units) shares one frame, so a run lines up."""
+    S.reset()
+    wood = S.tinted("wood", rough=0.6)
+    if module == "WallCab":
+        parts, kind = wall_cabinets(cw, ccw, back, wood), "WallCab"
+    else:
+        parts, kind = kitchen_unit(module, cw, ccw, back, wood), ("tall" if module in K_TALL else "counter")
+    root = S.group(parts)
+    S.face(root, facing)
+    joined = {s for s, st in ((SCW[facing], cw), (SCCW[facing], ccw)) if st == "j"} | ({SOPP[facing]} if back else set())
+    H = K_H[kind] + 0.025
+    # A hutch facing north shows its worktop's front at the north edge: frame it
+    # there, so that edge is the worktop's and not air above it.
+    top = K_H["counter"] + 0.025 if (module == "Hutch" and facing == "north") else H
+    bottom = H if "south" in joined else H - K_STRIP[kind]
+    if module == "Hutch":
+        # A hutch run joins across its north/south edges (facing east or west) at
+        # its worktop: the plates and worktop then meet exactly, and the tall
+        # shelving carries on past the edge to fill the rest.
+        J = K_H["counter"] + 0.025
+        top = J if "north" in joined else top
+        bottom = J if "south" in joined else bottom
+    name = f"{module}_{facing}_{cw}{ccw}{'b' if back else ''}"
+    raw, rawm, size = S.render(os.path.join(OUT, name + ".png"), os.path.join(OUT, name + "_m.png"),
+                               top=top, bottom=bottom)
+    finish(raw, rawm, size, os.path.join(OUT, name + ".png"), os.path.join(OUT, name + "_m.png"),
+           joined=joined)
+
+
 # --- dining table: the 16 join variants --------------------------------------------
 
 BITS = {"north": 1, "east": 2, "south": 4, "west": 8}
@@ -1050,7 +1236,7 @@ def corner_variants():
 
 
 if __name__ == "__main__":
-    every = ["papasan", "rocker", "glider", "swing", "swingrattan", "swingplatform", "bench", "table", "desk", "divider", "planter", "sectional", "pit", "rug", "shelf", "wardrobe"]
+    every = ["papasan", "rocker", "glider", "swing", "swingrattan", "swingplatform", "bench", "table", "desk", "divider", "planter", "sectional", "pit", "rug", "shelf", "wardrobe", "kitchen"]
     which = [a for a in sys.argv[1:] if a not in _args] or list(every)
     if all(w.startswith("facing=") for w in which):
         which += every
@@ -1115,6 +1301,13 @@ if __name__ == "__main__":
                 for cw in "oj":
                     for ccw in "oj":
                         storage(kind, f, cw, ccw)
+    if "kitchen" in which:
+        for f in (only or FACINGS):
+            for cw in "oj":
+                for ccw in "oj":
+                    for back in (False, True):
+                        for m in K_COUNTER + K_TALL + ("WallCab",):
+                            kitchen(m, f, cw, ccw, back)
     if "divider" in which:
         for i in range(16):
             divider(i)
