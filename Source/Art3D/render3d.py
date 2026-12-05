@@ -596,6 +596,169 @@ def pit_seat(facing, cw, ccw, back):
            joined=joined | rim_screen, notch=notch_pair, context=context, ringless="G")
 
 
+# --- rug -------------------------------------------------------------------------------
+
+RUG_H = 0.03
+RUG_B = 0.13         # border width
+
+
+def rug_cell(cx, cy, joined, field, notch=(), ov=0.04, H=RUG_H):
+    """One cell of the rug: a soft pile field with a woven diamond, and a raised
+    border band along the outside of the shape only, turning every inside corner.
+    All of it takes the stuff, in tones."""
+    border = S.mat("border", (150, 150, 150), tint=True, rough=1.0)
+    motif = S.mat("motif", (248, 248, 248), tint=True, rough=1.0)
+    line = S.mat("line", (236, 236, 236), tint=True, rough=1.0)
+    open_sides = set(BITS) - joined
+    x0, x1, y0, y1 = cx - 0.5, cx + 0.5, cy - 0.5, cy + 0.5
+    tx0, tx1 = x0 - (ov if "west" in joined else 0), x1 + (ov if "east" in joined else 0)
+    ty0, ty1 = y0 - (ov if "south" in joined else 0), y1 + (ov if "north" in joined else 0)
+    b = RUG_B
+    parts = [S.box("field", tx0, ty0, 0, tx1, ty1, H, field, bevel=0.008,
+                   bevel_sides={"top"} | open_sides)]
+    # The diamond: a raised inlay, and its hollow centre.
+    d = S.box("motif", -0.16, -0.16, H - 0.002, 0.16, 0.16, H + 0.004, motif, bevel=0.003)
+    d.location = (cx, cy, 0)
+    d.rotation_euler = (0, 0, math.radians(45))
+    for v in d.data.vertices:
+        v.co.x -= cx; v.co.y -= cy
+    parts.append(d)
+    h = S.box("motif_in", -0.08, -0.08, H - 0.001, 0.08, 0.08, H + 0.0055, field, bevel=0.002)
+    h.location = (cx, cy, 0)
+    h.rotation_euler = (0, 0, math.radians(45))
+    for v in h.data.vertices:
+        v.co.x -= cx; v.co.y -= cy
+    parts.append(h)
+    def band(bx0, by0, bx1, by1):
+        parts.append(S.box("border", bx0, by0, 0, bx1, by1, H + 0.008, border, bevel=0.006, bevel_sides={"top"}))
+    ln = 0.014                                            # the light line inside the border
+    def inner(lx0, ly0, lx1, ly1):
+        g = S.box("line", lx0, ly0, H + 0.006, lx1, ly1, H + 0.0095, line, bevel=0)
+        g.visible_shadow = False
+        parts.append(g)
+    for side in open_sides:
+        if side == "north":
+            band(tx0, y1 - b, tx1, y1)
+        elif side == "south":
+            band(tx0, y0, tx1, y0 + b)
+        elif side == "west":
+            band(x0, ty0 if "south" in joined else y0 + b, x0 + b, ty1 if "north" in joined else y1 - b)
+        else:
+            band(x1 - b, ty0 if "south" in joined else y0 + b, x1, ty1 if "north" in joined else y1 - b)
+    for ns, ew in notch:
+        bx0 = x1 - b if ew == "east" else x0
+        by0 = y1 - b if ns == "north" else y0
+        band(bx0, by0, bx0 + b, by0 + b)
+    # The line runs along the border's inner edge, turning with it.
+    lx0 = x0 + b - ln if "west" in open_sides else tx0
+    lx1 = x1 - b + ln if "east" in open_sides else tx1
+    ly0 = y0 + b - ln if "south" in open_sides else ty0
+    ly1 = y1 - b + ln if "north" in open_sides else ty1
+    if "north" in open_sides:
+        inner(lx0, y1 - b, lx1, y1 - b + ln)
+    if "south" in open_sides:
+        inner(lx0, y0 + b - ln, lx1, y0 + b)
+    if "west" in open_sides:
+        inner(x0 + b - ln, ly0, x0 + b, ly1)
+    if "east" in open_sides:
+        inner(x1 - b, ly0, x1 - b + ln, ly1)
+    for ns, ew in notch:                                  # round an inside corner's border block
+        cx_ = x1 - b if ew == "east" else x0 + b - ln
+        cy_ = y1 - b if ns == "north" else y0 + b - ln
+        ex = x1 + ov if ew == "east" else x0 - ov
+        ey = y1 + ov if ns == "north" else y0 - ov
+        inner(min(cx_, ex), cy_, max(cx_ + ln, ex), cy_ + ln)
+        inner(cx_, min(cy_, ey), cx_ + ln, max(cy_ + ln, ey))
+    return parts
+
+
+def rug(i, c):
+    """Slopkea_Rug_<i>_<c> (rug corner bits, as the pit floor). Flat: framed
+    straight down onto its top, every cell alike."""
+    S.reset()
+    field = S.mat("field", (200, 200, 200), tint=True, rough=1.0)     # the hand-drawn rug's tones
+    joined = {s for s, b in BITS.items() if i & b}
+    notch = {pair for pair, b in DIAG.items() if c & b}
+    rug_cell(0, 0, joined, field, notch)
+    name = f"Rug_{i}_{c}"
+    raw, rawm, size = S.render(os.path.join(OUT, name + ".png"), os.path.join(OUT, name + "_m.png"),
+                               top=RUG_H, bottom=RUG_H)
+    context = None
+    if c:
+        context = {side: os.path.join(OUT, f"Rug_{neighbour_bits(i, c, side)}_0.png") for side in joined}
+    finish(raw, rawm, size, os.path.join(OUT, name + ".png"), os.path.join(OUT, name + "_m.png"),
+           joined=joined, notch=notch, context=context, ring=4)
+
+
+# --- storage: KALLAX cube shelf and wardrobe ------------------------------------------
+
+UNIT_H = {"Shelf": 0.80, "Wardrobe": 1.10}
+UNIT_STRIP = 0.43    # how far down the front shows, as a strip along the screen-bottom edge
+UNIT_EDGE = 0.03     # an open side stands this far in from the cell's edge
+
+
+def storage_unit(kind, cw, ccw, wood):
+    """Built facing south (front -y). cw is its west side, ccw its east: o(pen) or
+    j(oined to the next unit of the run, sharing a wall). The top fills the cell
+    and a crown along its front edge says which way it faces from any side."""
+    H = UNIT_H[kind]
+    steel = S.mat("steel", STEEL, rough=0.35, metal=0.6)
+    cubby = S.mat("cubby", (150, 150, 150), tint=True, rough=0.9)
+    wj, ej = cw == "j", ccw == "j"
+    ov = 0.05
+    X0 = -0.5 - ov if wj else -0.5 + UNIT_EDGE
+    X1 = 0.5 + ov if ej else 0.5 - UNIT_EDGE
+    Y0, Y1 = -0.5 + UNIT_EDGE, 0.5 - UNIT_EDGE
+    sides = {"top", "south", "north"} | (set() if wj else {"west"}) | (set() if ej else {"east"})
+    parts = []
+    if kind == "Shelf":
+        t = 0.05
+        parts.append(S.box("back", X0, Y1 - 0.03, 0, X1, Y1, H - t, wood, bevel=0.008, bevel_sides=sides - {"south", "top"}))
+        for z0, z1 in ((0, 0.06), (H / 2 - t / 2, H / 2 + t / 2), (H - t, H)):
+            parts.append(S.box("board", X0, Y0, z0, X1, Y1, z1, wood, bevel=0.008, bevel_sides=sides))
+        for side, open_ in (("west", not wj), ("east", not ej)):
+            w = 0.06 if open_ else 0.03
+            x = (-0.5 + UNIT_EDGE if side == "west" else 0.5 - UNIT_EDGE - w) if open_ else \
+                (-0.5 if side == "west" else 0.5 - w)
+            # Under the top board: two tops in one plane would shade each other black.
+            parts.append(S.box("side", x, Y0, 0, x + w, Y1, H - t, wood, bevel=0.008,
+                               bevel_sides={"south", "north", side} if open_ else set()))
+        # Inside the cubes: a darker, still stuff-tinted lining.
+        for z0, z1 in ((0.06, H / 2 - t / 2), (H / 2 + t / 2, H - t)):
+            parts.append(S.box("lining", -0.5 + 0.06, Y1 - 0.031, z0, 0.5 - 0.06, Y1 - 0.03, z1, cubby, bevel=0))
+    else:
+        parts.append(S.box("carcass", X0, Y0 + 0.02, 0.04, X1, Y1, H, wood, bevel=0.01, bevel_sides=sides))
+        parts.append(S.box("plinth", X0 + (0 if wj else 0.02), Y0 + 0.04, 0, X1 - (0 if ej else 0.02), Y1 - 0.02, 0.05,
+                           S.mat("plinth", (120, 120, 120), tint=True), bevel=0))
+        # Two doors, a hair proud, with a gap down the middle and at each cell edge.
+        for dx0, dx1 in ((-0.5 + 0.03, -0.006), (0.006, 0.5 - 0.03)):
+            parts.append(S.box("door", dx0, Y0 + 0.004, 0.07, dx1, Y0 + 0.022, H - 0.05, wood, bevel=0.006))
+        for kx in (-0.06, 0.06):
+            parts.append(S.ellipsoid("knob", (kx, Y0 + 0.003, H - 0.22), (0.02, 0.004, 0.02), steel))
+    # The crown: a moulding along the top's front edge.
+    crown_m = S.mat("crown", (252, 252, 252), tint=True, rough=0.5)        # lighter: the front edge
+    parts.append(S.box("crown", X0, Y0, H - 0.03, X1, Y0 + 0.05, H + 0.002, crown_m, bevel=0.008,
+                       bevel_sides={"top", "south"}))
+    return parts
+
+
+def storage(kind, facing, cw, ccw):
+    """Slopkea_<kind>_<facing>_<cw><ccw>. Framed from the top at the north edge
+    down to UNIT_STRIP below it at an open south edge (the front, or back, or side
+    shows as a strip), or to the top again where the south edge is joined."""
+    S.reset()
+    wood = S.tinted("wood", rough=0.6)
+    root = S.group(storage_unit(kind, cw, ccw, wood))
+    S.face(root, facing)
+    joined = {s for s, st in ((SCW[facing], cw), (SCCW[facing], ccw)) if st == "j"}
+    H = UNIT_H[kind]
+    name = f"{kind}_{facing}_{cw}{ccw}"
+    raw, rawm, size = S.render(os.path.join(OUT, name + ".png"), os.path.join(OUT, name + "_m.png"),
+                               top=H + 0.002, bottom=H + 0.002 if "south" in joined else H - UNIT_STRIP)
+    finish(raw, rawm, size, os.path.join(OUT, name + ".png"), os.path.join(OUT, name + "_m.png"),
+           joined=joined)
+
+
 # --- dining table: the 16 join variants --------------------------------------------
 
 BITS = {"north": 1, "east": 2, "south": 4, "west": 8}
@@ -887,7 +1050,7 @@ def corner_variants():
 
 
 if __name__ == "__main__":
-    every = ["papasan", "rocker", "glider", "swing", "swingrattan", "swingplatform", "bench", "table", "desk", "divider", "planter", "sectional", "pit"]
+    every = ["papasan", "rocker", "glider", "swing", "swingrattan", "swingplatform", "bench", "table", "desk", "divider", "planter", "sectional", "pit", "rug", "shelf", "wardrobe"]
     which = [a for a in sys.argv[1:] if a not in _args] or list(every)
     if all(w.startswith("facing=") for w in which):
         which += every
@@ -937,6 +1100,21 @@ if __name__ == "__main__":
             for cw, ccw, b in combos:
                 if {cw, ccw} == {"c", "j"}:
                     pit_seat(f, cw, ccw, b)
+    if "rug" in which:
+        rv = [(i, c) for i in range(16) for c in range(16)
+              if all(not c & b or ({ns, ew} <= {s for s, bb in BITS.items() if i & bb}) for (ns, ew), b in DIAG.items())]
+        for i, c in rv:
+            if not c:
+                rug(i, c)
+        for i, c in rv:
+            if c:
+                rug(i, c)
+    for kind in ("Shelf", "Wardrobe"):
+        if kind.lower() in which:
+            for f in (only or FACINGS):
+                for cw in "oj":
+                    for ccw in "oj":
+                        storage(kind, f, cw, ccw)
     if "divider" in which:
         for i in range(16):
             divider(i)

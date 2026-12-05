@@ -33,6 +33,22 @@ def shape_tex(kind, corners=True):
     return f
 
 
+def rug_tex():
+    def f(cells, cell):
+        i = compose.bits_index(cells, cell)
+        return f"{R}Rug/Slopkea_Rug_{i}_{compose.rug_corners(cells, cell)}.png"
+    return f
+
+
+def side_tex(kind, facing):
+    def f(cells, cell):
+        def st(side):
+            d = {"north": (0, 1), "east": (1, 0), "south": (0, -1), "west": (-1, 0)}[side]
+            return "j" if (cell[0] + d[0], cell[1] + d[1]) in cells else "o"
+        return f"{R}{kind}/Slopkea_{kind}_{facing}_{st(CW[facing])}{st(CCW[facing])}.png"
+    return f
+
+
 def bench_tex(facing):
     def f(cells, cell):
         def st(side):
@@ -73,6 +89,11 @@ def seams(tex, shapes):
 if __name__ == "__main__":
     pieces = [("Table", shape_tex("Table"), SHAPES), ("Desk", shape_tex("Desk"), SHAPES),
               ("Planter", shape_tex("Planter"), SHAPES), ("Divider", shape_tex("Divider", False), SHAPES),
+              ("Rug", rug_tex(), SHAPES),
+              ("Shelf S", side_tex("Shelf", "south"), {"row": SHAPES["row"]}),
+              ("Shelf E", side_tex("Shelf", "east"), {"col": SHAPES["col"]}),
+              ("Wardrb S", side_tex("Wardrobe", "south"), {"row": SHAPES["row"]}),
+              ("Wardrb E", side_tex("Wardrobe", "east"), {"col": SHAPES["col"]}),
               ("Bench S", bench_tex("south"), {"row": SHAPES["row"]}),
               ("Bench E", bench_tex("east"), {"col": SHAPES["col"]})]
     for label, tex, shapes in pieces:

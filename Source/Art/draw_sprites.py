@@ -657,6 +657,16 @@ def art3d_targets():
                     yield f"Sectional_{v}", f"{SECT_DIR}/Slopkea_Sectional_{v}", f"{SECT_DIR}/Slopkea_Sectional_{v}_m"
         # The def's own Graphic_Multi (blueprint, minified, ghost) is the free-standing seat.
         yield f"Sectional_{f}_aa", f"{SECT_DIR}/Slopkea_Sectional_{f}", f"{SECT_DIR}/Slopkea_Sectional_{f}m"
+    for f in FACINGS:
+        for kind in ("Shelf", "Wardrobe"):
+            for cw in "oj":
+                for ccw in "oj":
+                    b = f"{ROOT}/{kind}/Slopkea_{kind}_{f}_{cw}{ccw}"
+                    yield f"{kind}_{f}_{cw}{ccw}", b, b + "_m"
+            yield f"{kind}_{f}_oo", f"{ROOT}/{kind}/Slopkea_{kind}_{f}", f"{ROOT}/{kind}/Slopkea_{kind}_{f}m"
+    from draw_modular import rug_variants as _rv
+    for i, c in _rv():
+        yield f"Rug_{i}_{c}", f"{ROOT}/Rug/Slopkea_Rug_{i}_{c}", None         # all stuff: Cutout, no mask
     PIT = f"{ROOT}/Pit"
     for f in FACINGS:
         for cw in "ajc":
