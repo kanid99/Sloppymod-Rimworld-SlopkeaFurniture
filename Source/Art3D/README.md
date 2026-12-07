@@ -35,7 +35,10 @@ becomes which texture is `art3d_targets()` in `Source/Art/draw_sprites.py`.
   across a seam. A joined side's geometry runs a little past the cell; neighbours stop at
   the seam and sit a hair lower, so no shared plane shadows the edge.
 * **3D + hand-drawn.** `finish(paint2d=...)` gets the region of parts flagged with
-  `scene3d.mark_part` to draw on - the papasan's rattan weave is drawn this way.
+  `scene3d.mark_part` to draw on - the papasan's rattan weave is drawn this way, and the
+  kitchen's sink and hob are the hand-drawn fittings (draw_kitchen.fitting) painted onto
+  the rendered worktop, placed where the worktop lands on screen.
+* **Matte, not chrome.** RimWorld's metal is painted: no metallic or glossy materials.
 * **Joined pieces share one frame.** Every cell of a joining piece is framed the same way
   whatever it is joined to - the sectional at one height (S_J), the drag-to-shape pieces
   and the divider from the floor at the south edge to the top at the north - so

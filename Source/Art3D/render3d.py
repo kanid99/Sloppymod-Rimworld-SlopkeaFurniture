@@ -777,8 +777,9 @@ def kitchen_unit(module, cw, ccw, back, wood):
     wall, so it runs flush to it. Carcass, doors and plinth take the stuff; the
     worktop is stone and the fittings steel."""
     stone = S.mat("stone", STONE, rough=0.45)
-    steel = S.mat("steel", K_STEEL, rough=0.3, metal=0.6)
-    steel_dark = S.mat("steel_dark", K_STEEL_DARK, rough=0.4, metal=0.5)
+    # RimWorld's metal is painted, not chrome: matte, no glare, read by tone alone.
+    steel = S.mat("steel", K_STEEL, rough=0.9)
+    steel_dark = S.mat("steel_dark", K_STEEL_DARK, rough=0.9)
     plinth_m = S.mat("plinth", (110, 110, 110), tint=True, rough=0.8)
     wj, ej = cw == "j", ccw == "j"
     # Framed at its top, a unit looks past a joined edge by (top - lowest top
@@ -806,8 +807,6 @@ def kitchen_unit(module, cw, ccw, back, wood):
                                    steel_dark, bevel=0.003))
 
     body_top = Hc - 0.04 if (not tall or module == "Hutch") else H
-    if module == "Sink":
-        body_top = Hc - 0.21                               # under the basin: the hole must look into steel
     parts.append(S.box("plinth", X0 + (0 if wj else 0.02), Y0 + 0.05, 0, X1 - (0 if ej else 0.02), Y1, 0.06, plinth_m, bevel=0))
     # The carcass comes out nearly flush with the door fronts, so in a side view
     # the front is one straight edge, not doors and the gaps between them.
@@ -818,40 +817,11 @@ def kitchen_unit(module, cw, ccw, back, wood):
         # The worktop: stone, a hair over the front; the sink's is cut round its basin.
         wt = lambda x0, y0, x1, y1: parts.append(S.box("worktop", x0, y0, Hc - 0.04, x1, y1, Hc, stone, bevel=0.006,
                                                     bevel_sides={"top", "south"} | side_bev))
-        if module == "Sink":
-            bx0, bx1, by0, by1 = -0.31, 0.31, -0.24, 0.20
-            wt(X0, Y0 - 0.012, X1, by0)
-            wt(X0, by1, X1, Y1)
-            wt(X0, by0, bx0, by1)
-            wt(bx1, by0, X1, by1)
-            # The basin: steel walls and floor, open at the top.
-            brushed = S.mat("brushed", K_STEEL, rough=0.6, metal=0.5)        # no hard glare in the bowl
-            parts.append(S.box("basin", bx0, by0, Hc - 0.20, bx1, by1, Hc - 0.18, brushed, bevel=0))
-            for wx0, wy0, wx1, wy1 in ((bx0, by0, bx1, by0 + 0.01), (bx0, by1 - 0.01, bx1, by1),
-                                       (bx0, by0, bx0 + 0.01, by1), (bx1 - 0.01, by0, bx1, by1)):
-                parts.append(S.box("basin_wall", wx0, wy0, Hc - 0.20, wx1, wy1, Hc - 0.004, brushed, bevel=0))
-            parts.append(S.box("rim", bx0 - 0.02, by0 - 0.02, Hc - 0.003, bx1 + 0.02, by0, Hc + 0.004,
-                               S.mat("steel_lit", K_STEEL_LIT, rough=0.25, metal=0.6), bevel=0.002))
-            parts.append(S.cylinder("drain", (0, -0.02, Hc - 0.181), (0, -0.02, Hc - 0.178), 0.03, steel_dark, verts=16))
-            # Tap at the back, the spout reaching over the basin.
-            parts.append(S.cylinder("tap", (0, 0.27, Hc), (0, 0.27, Hc + 0.12), 0.025, steel, verts=16))
-            parts.append(S.curve_path("spout", [(0, 0.27, Hc + 0.11), (0, 0.22, Hc + 0.17), (0, 0.10, Hc + 0.15),
-                                                (0, 0.06, Hc + 0.10)], 0.016, steel))
-        else:
-            wt(X0, Y0 - 0.012, X1, Y1 if module != "Hutch" else Y1)
-        if module == "Hob":
-            plate = S.mat("plate", K_PLATE, rough=0.35, metal=0.3)
-            parts.append(S.box("hob", -0.37, -0.36, Hc - 0.002, 0.37, 0.34, Hc + 0.008, plate, bevel=0.006))
-            burner = S.mat("burner", K_BURNER, rough=0.5)
-            ring = S.mat("ring", (96, 92, 94), rough=0.4, metal=0.4)
-            for x in (-0.18, 0.18):
-                for y in (0.17, -0.12):
-                    parts.append(S.cylinder("burner", (x, y, Hc + 0.008), (x, y, Hc + 0.014), 0.13, burner, verts=32))
-                    parts.append(S.torus("ring", (x, y, Hc + 0.015), 0.09, 0.008, ring))
-                    parts.append(S.cylinder("cap", (x, y, Hc + 0.014), (x, y, Hc + 0.022), 0.045, ring, verts=24))
-            for t in (-0.27, -0.17, 0.17, 0.27):                    # controls along the front
-                parts.append(S.cylinder("knob", (t, -0.30, Hc + 0.008), (t, -0.30, Hc + 0.024), 0.022, steel_dark, verts=16))
-            parts.append(S.box("slot", -0.10, -0.31, Hc + 0.008, 0.10, -0.29, Hc + 0.012, steel, bevel=0))
+        # The sink and hob fittings are painted on by hand afterwards (kitchen_paint):
+        # the 3D gives the counter, the worktop's light and the outline; the 2D gives
+        # vanilla's flat, bold stove and sink. The worktop is flagged for that pass.
+        wt(X0, Y0 - 0.012, X1, Y1)
+        S.mark_part([o for o in parts if o.name.startswith("worktop")], "G")
         if module == "Hutch":
             # Upper shelving at the back; plates on the worktop in front of it.
             U = 0.36
@@ -941,8 +911,30 @@ def kitchen(module, facing, cw, ccw, back):
     name = f"{module}_{facing}_{cw}{ccw}{'b' if back else ''}"
     raw, rawm, size = S.render(os.path.join(OUT, name + ".png"), os.path.join(OUT, name + "_m.png"),
                                top=top, bottom=bottom)
+    paint = (lambda rgb, parts_, k: kitchen_paint(rgb, parts_, module, facing)) if module in ("Sink", "Hob") else None
     finish(raw, rawm, size, os.path.join(OUT, name + ".png"), os.path.join(OUT, name + "_m.png"),
-           joined=joined)
+           joined=joined, paint2d=paint)
+
+
+def kitchen_paint(rgb, parts, module, facing):
+    """The hybrid: the hand-drawn sink or hob (Source/Art/draw_kitchen.fitting,
+    the art measured against vanilla's stove) painted onto the rendered worktop,
+    placed and sized by where the worktop actually lands on screen."""
+    from PIL import Image
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Art"))
+    import draw_kitchen
+    from slopkea_draw import Canvas
+    bb = parts["G"].getbbox()
+    if not bb:
+        return rgb
+    W, H = rgb.size
+    top = (bb[0] / W, bb[1] / H, bb[2] / W, bb[3] / H)
+    cv = Canvas()
+    draw_kitchen.fitting(cv, module, top, facing)
+    layer = cv.img.resize(rgb.size, Image.LANCZOS)
+    out = rgb.convert("RGBA")
+    out.alpha_composite(layer)
+    return out.convert("RGB")
 
 
 # --- dining table: the 16 join variants --------------------------------------------
