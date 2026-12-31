@@ -28,3 +28,9 @@ What works in a prompt: flat matte colours, soft darker edges, no grain, no shin
 - The rug gets a mask, so its cream stripe keeps its colour: shader `CutoutComplex`, and the C# must load it.
 - Copy sprites to the mod's names, update `verify_art.py`, and check in game.
 - No prototypes yet: papasan, bookends. The conversation pit was redrawn in 0.9.43.
+
+## Gemini's scores, 2026-12-31 evening (build 0.9.47's sprites)
+Storage 80, table and bench 78, planter 76, desk 74, sofa 72, divider 68, rug 66, tall kitchen 62, rocking chairs 58, swings 54. Single couch chair: 74 now, 82 painted over blocks. Papasan: 68 now, 76 painted.
+Earlier rounds gave the chairs 80 and storage 86, so the numbers wander by ten or more from one asking to the next. The aim of 95 from Gemini hasn't been met.
+Tried as prototypes (`pictures/slopkea-gemini-fixes.png`), waiting for the owner: quieter desk mat, plain soil, softer divider with a wider end, plainer wardrobe doors, muted rug stripe with a coarser fringe.
+Not followed: squarer sofa (its note for the same chair asks for softer steps), and removing the oven's knobs and vents.
