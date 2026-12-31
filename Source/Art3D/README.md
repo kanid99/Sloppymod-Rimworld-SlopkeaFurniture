@@ -46,9 +46,14 @@ becomes which texture is `art3d_targets()` in `Source/Art/draw_sprites.py`.
   north/south edge the camera sees past the cell, so joined parts run on that far (the
   height times the tilt), and the invisible neighbours are built with the joins they
   really have. Check with the two seamcheck scripts after any change.
-* **The conversation pit is drawn in 2D again** (Source/Art/draw_pit.py, build 0.9.41): a
-  hand-painted wood-framed lounge pit matched to the owner's reference. The 3D pit code
-  here is kept but no longer placed.
+* **The conversation pit** (build 0.9.42) is the 3D lounge pit modelled after the owner's
+  reference: `pit2_floor` / `pit2_seat` in render3d.py (`render3d.py pit2`), placed over
+  draw_pit.py's 2D one. Three levels - the frame, a ledge and platform at seat height,
+  the carpet well - all framed at the room floor; seat outlines only on the pit's outside
+  (finish `ring_only`). The older `pit` renderer is kept but not placed.
+* **Flat boxes are flat-shaded** (since 0.9.42). Masters rendered before then used smooth
+  shading on square boxes, which shades flat tops darker towards their edges; re-render
+  a piece to pick up the fix.
 * **The pit shares one frame.** Floor and seats are neighbours, so every pit cell is framed
   at the room floor's height; the lip is room floor, so it gets no outline.
 * **No shared planes.** Two faces in one plane shade each other black: invisible neighbours

@@ -47,7 +47,7 @@ def _padded(a, joined, pad, notch=()):
 
 
 def finish(raw, rawm, size_cells, out_png, out_mask, joined=(), ring=RING_PX, paint2d=None, notch=(),
-           context=None, ringless=None):
+           context=None, ringless=None, ring_only=None):
     """`paint2d(rgb, parts, k)`, if given, is the hand-drawn step: it gets the
     shaded render (RGB, at k times the final size) and `parts`, the regions of
     the parts flagged with scene3d.mark_part ({"G": L image, "B": L image}), and
@@ -138,6 +138,17 @@ def finish(raw, rawm, size_cells, out_png, out_mask, joined=(), ring=RING_PX, pa
     ring_px = ImageChops.subtract(own, crop(er))
     if ringless:
         ring_px = ImageChops.subtract(ring_px, ImageChops.multiply(thr(m.getchannel(ringless)), own))
+    if ring_only is not None:
+        # Keep the ring only along these cell edges (a pit seat: the outside of the
+        # pit), not round edges inside the cell.
+        keep = Image.new("L", size, 0)
+        kd = ImageDraw.Draw(keep)
+        W, H = size
+        b = ring + 2
+        for side in ring_only:
+            kd.rectangle({"north": [0, 0, W, b], "south": [0, H - b, W, H],
+                          "west": [0, 0, b, H], "east": [W - b, 0, W, H]}[side], fill=255)
+        ring_px = ImageChops.multiply(ring_px, keep)
     rgb.paste((0, 0, 0), (0, 0), ring_px)
     rgb.putalpha(own)
     rgb.resize(final, Image.LANCZOS).save(out_png)

@@ -937,6 +937,215 @@ def kitchen_paint(rgb, parts, module, facing):
     return out.convert("RGB")
 
 
+# --- SÄNKA lounge pit (build 0.9.42): modelled after the owner's reference ------------
+#
+# Three levels: the room floor's wood frame round the outside (z 0, outlined); a wood
+# platform the seats sit on, along the pit's edge (z L2_PLAT); and the sunken carpet
+# well in the middle (z -L2_D), a step down from the platform. Cushions are separate
+# per seat, chunky and tufted, with wood showing in the gaps. Wood is a fixed colour;
+# the carpet and the cushions take the stuff. Every pit cell is framed at the room
+# floor (z 0), north and south edge alike, so floor and seats meet at the same scale.
+
+L2_D = 0.36          # the carpet well, below the room floor
+L2_PLAT = -0.10      # the seat platform
+L2_W = 0.13          # the frame: the room floor's edge round the pit
+L2_FRONT = 0.18      # how far the platform stands back from a seat cell's front edge
+L2_OV = L2_D * S.LIFT + 0.08
+L2_WOOD_TOP, L2_WOOD, L2_WOOD_DARK = (172, 116, 70), (140, 92, 52), (96, 60, 32)
+L2_LEDGE = 0.09      # the wood ledge round the carpet, at the seat platform height
+
+
+def _wood(name, col):
+    return S.mat(name, col, rough=0.7, wave=(18, tuple(int(v * 0.86) for v in col)))
+
+
+def pit2_floor_cell(cx, cy, joined, carpet, notch=(), ov=L2_OV, dz=0.0):
+    """The carpet well and, on every open side, the frame (its top the room floor)
+    and the wood wall dropping to the carpet; at an inside corner the frame turns."""
+    top = _wood("frame", L2_WOOD_TOP)
+    wall = _wood("wall", L2_WOOD)
+    border = S.mat("carpet_border", (178, 178, 178), tint=True, rough=1.0)
+    open_sides = set(BITS) - joined
+    x0, x1, y0, y1 = cx - 0.5, cx + 0.5, cy - 0.5, cy + 0.5
+    tx0, tx1 = x0 - (ov if "west" in joined else 0), x1 + (ov if "east" in joined else 0)
+    ty0, ty1 = y0 - (ov if "south" in joined else 0), y1 + (ov if "north" in joined else 0)
+    D = L2_D - dz
+    w = L2_W + (1.5 * dz if dz else 0.0)
+    parts = [S.box("carpet", tx0, ty0, -D - 0.05, tx1, ty1, -D, carpet, bevel=0)]
+    ledge = _wood("ledge", L2_WOOD)
+    face = _wood("face", L2_WOOD_DARK)
+    lw = L2_LEDGE + (1.5 * dz if dz else 0.0)
+    zl = L2_PLAT + dz
+    # Inside the frame, a wood ledge at the seat platform's height, its dark face
+    # the step down to the carpet: the level the seats sit on, all round the pit.
+    for side in open_sides:
+        if side in ("north", "south"):
+            yy = (y1 - w - lw, y1 - w) if side == "north" else (y0 + w, y0 + w + lw)
+            parts.append(S.box("ledge", tx0, yy[0], -D - 0.05, tx1, yy[1], zl, ledge, bevel=0.008,
+                               bevel_sides={"top", {"north": "south", "south": "north"}[side]}))
+            fy = yy[0] - 0.004 if side == "north" else yy[1] - 0.002
+            parts.append(S.box("ledge_face", tx0, fy, -D - 0.05, tx1, fy + 0.006, zl - 0.012, face, bevel=0))
+        else:
+            xx = (x1 - w - lw, x1 - w) if side == "east" else (x0 + w, x0 + w + lw)
+            sy0 = y0 + w + lw if "south" in open_sides else ty0
+            sy1 = y1 - w - lw if "north" in open_sides else ty1
+            parts.append(S.box("ledge", xx[0], sy0, -D - 0.05, xx[1], sy1, zl, ledge, bevel=0.008,
+                               bevel_sides={"top", {"east": "west", "west": "east"}[side]}))
+    for ns, ew in notch:                                  # the ledge turns an inside corner too
+        cx0 = x1 - w - lw if ew == "east" else x0
+        cx1 = x1 if ew == "east" else x0 + w + lw
+        cy0 = y1 - w - lw if ns == "north" else y0
+        cy1 = y1 if ns == "north" else y0 + w + lw
+        parts.append(S.box("ledge_corner", cx0, cy0, -D - 0.05, cx1, cy1, zl - 0.001, ledge, bevel=0))
+    for side in open_sides:
+        if side in ("north", "south"):
+            yy = (y1 - w, y1) if side == "north" else (y0, y0 + w)
+            parts.append(S.box("wall", tx0, yy[0], -D - 0.05, tx1, yy[1], dz - 0.03, wall, bevel=0))
+            parts.append(S.box("frame", tx0, yy[0], dz - 0.03, tx1, yy[1], dz, top, bevel=0.008,
+                               bevel_sides={"top", {"north": "south", "south": "north"}[side]}))
+        else:
+            xx = (x1 - w, x1) if side == "east" else (x0, x0 + w)
+            sy0 = y0 + w if "south" in open_sides else ty0
+            sy1 = y1 - w if "north" in open_sides else ty1
+            parts.append(S.box("wall", xx[0], sy0, -D - 0.05, xx[1], sy1, dz - 0.03, wall, bevel=0))
+            parts.append(S.box("frame", xx[0], sy0, dz - 0.03, xx[1], sy1, dz, top, bevel=0.008,
+                               bevel_sides={"top", {"east": "west", "west": "east"}[side]}))
+    for ns, ew in notch:
+        px0 = x1 - w if ew == "east" else x0
+        py0 = y1 - w if ns == "north" else y0
+        parts.append(S.box("corner_wall", px0, py0, -D - 0.05, px0 + w, py0 + w, dz - 0.03, wall, bevel=0))
+        parts.append(S.box("corner", px0, py0, dz - 0.03, px0 + w, py0 + w, dz, top, bevel=0.008,
+                           bevel_sides={"top", "south" if ns == "north" else "north", "west" if ew == "east" else "east"}))
+    return parts
+
+
+def pit2_floor(i, c):
+    S.reset()
+    carpet = S.mat("carpet", (214, 214, 214), tint=True, rough=1.0, noise=(240, (192, 192, 192)))
+    joined = {s for s, b in BITS.items() if i & b}
+    notch = {pair for pair, b in DIAG.items() if c & b}
+    pit2_floor_cell(0, 0, joined, carpet, notch)
+    for side in joined:
+        dx, dy = OFFSET[side]
+        nb = {s for s, b in BITS.items() if neighbour_bits(i, c, side) & b}
+        S.shadow_only(pit2_floor_cell(dx, dy, nb, carpet, ov=0, dz=-0.002))
+    name = f"Pit_{i}_{c}"
+    raw, rawm, size = S.render(os.path.join(OUT, name + ".png"), os.path.join(OUT, name + "_m.png"),
+                               top=0.0, bottom=0.0)
+    context = None
+    if c:
+        context = {side: os.path.join(OUT, f"Pit_{neighbour_bits(i, c, side)}_0.png") for side in joined}
+    finish(raw, rawm, size, os.path.join(OUT, name + ".png"), os.path.join(OUT, name + "_m.png"),
+           joined=joined, notch=notch, context=context)
+
+
+def _tufts(parts, pts, z, mat):
+    """Buttons pulling the cushion in: a dark dimple and four little creases."""
+    for (x, y) in pts:
+        parts.append(S.ellipsoid("button", (x, y, z - 0.003), (0.024, 0.024, 0.01), mat))
+        for k in range(4):
+            a = math.radians(45 + 90 * k)
+            cr = S.ellipsoid("crease", (x + 0.042 * math.cos(a), y + 0.042 * math.sin(a), z - 0.006),
+                             (0.034, 0.006, 0.006), mat)
+            cr.rotation_euler = (0, 0, a)
+            parts.append(cr)
+
+
+def pit2_seat_parts(cw, ccw, back, fabric):
+    """One seat, built facing south (front -y): cw is its west end, ccw its east."""
+    wood_top, wood, wood_dark = _wood("frame", L2_WOOD_TOP), _wood("platform", L2_WOOD), _wood("face", L2_WOOD_DARK)
+    tuft = S.mat("tuft", (96, 96, 96), tint=True, rough=0.95)
+    post = back == "p"
+    front_j = "c" in (cw, ccw)
+    west_j, east_j = cw == "j", ccw == "j"
+    back_j = back in ("b", "p")
+    rims = ({"north"} if back == "" else set()) | ({"west"} if cw in "ac" else set()) | ({"east"} if ccw in "ac" else set())
+    ov, w, G = L2_OV, L2_W, 0.012
+    parts = []
+    # The frame (room floor's edge) and its wall on the rim sides.
+    for side in rims:
+        if side == "north":
+            xa, xb = -0.5 - (ov if west_j else 0), 0.5 + (ov if east_j else 0)
+            parts.append(S.box("wall", xa, 0.5 - w, -L2_D - 0.05, xb, 0.5, -0.03, wood, bevel=0))
+            parts.append(S.box("frame", xa, 0.5 - w, -0.03, xb, 0.5, 0.0, wood_top, bevel=0.008, bevel_sides={"top", "south"}))
+        else:
+            x0 = 0.5 - w if side == "east" else -0.5
+            ya = -0.5 - (ov if front_j else 0)
+            yb = 0.5 - w if "north" in rims else 0.5 + (ov if back_j else 0)
+            parts.append(S.box("wall", x0, ya, -L2_D - 0.05, x0 + w, yb, -0.03, wood, bevel=0))
+            parts.append(S.box("frame", x0, ya, -0.03, x0 + w, yb, 0.0, wood_top, bevel=0.008,
+                               bevel_sides={"top", "west" if side == "east" else "east"}))
+    # The platform the seat sits on: its front a wood step down to the carpet.
+    X0 = -0.5 + w if "west" in rims else -0.5 - (ov if west_j else 0)
+    X1 = 0.5 - w if "east" in rims else 0.5 + (ov if east_j else 0)
+    Yb = 0.5 - w if "north" in rims else 0.5 + (ov if back_j else 0)
+    Yf = -0.5 - ov if (front_j or post) else -0.5 + L2_FRONT
+    parts.append(S.box("platform", X0, Yf, -L2_D - 0.05, X1, Yb, L2_PLAT, wood, bevel=0.01,
+                       bevel_sides=({"top", "south"} if not (front_j or post) else set())))
+    if not (front_j or post):                             # its front: a darker face, the step down
+        parts.append(S.box("platform_face", X0, Yf - 0.004, -L2_D - 0.05, X1, Yf + 0.002, L2_PLAT - 0.012,
+                           wood_dark, bevel=0))
+    # Cushions: one set per seat, a gap to the next seat's.
+    a0 = -0.5 + w + 0.01 if "west" in rims else -0.5 + G
+    a1 = 0.5 - w - 0.01 if "east" in rims else 0.5 - G
+    fb = Yb - 0.01 if "north" in rims else 0.5 - G
+    ff = -0.5 + G if (front_j or post) else -0.5 + L2_FRONT + 0.015
+    zc = L2_PLAT
+    BACK, ARM = 0.27, 0.15
+    if post:
+        parts.append(S.cushion("seat", a0, ff, zc, a1, fb, zc + 0.13, fabric, puff=0.45))
+        _tufts(parts, [(x, y) for x in (-0.18, 0.18) for y in (-0.18, 0.18)], zc + 0.13, tuft)
+        jside = "west" if west_j else ("east" if east_j else None)
+        if jside:
+            px_ = -0.5 if jside == "west" else 0.5
+            parts.append(S.cylinder("post", (px_, 0.5, zc), (px_, 0.5, zc + 0.16), 0.40, fabric, verts=48))
+            parts.append(S.ellipsoid("post_cap", (px_, 0.5, zc + 0.16), (0.40, 0.40, 0.07), fabric, segments=48))
+            _tufts(parts, [(px_, 0.5)], zc + 0.23, tuft)
+        return parts, rims
+    s0, s1 = a0, a1
+    for state, side in ((cw, "west"), (ccw, "east")):
+        if state == "a":
+            xa, xb = (a0, a0 + ARM) if side == "west" else (a1 - ARM, a1)
+            parts.append(S.cushion("arm", xa, ff, zc, xb, fb, zc + 0.22, fabric, puff=0.6))
+            _tufts(parts, [((xa + xb) / 2, y) for y in (ff + 0.25 * (fb - ff), ff + 0.7 * (fb - ff))], zc + 0.22, tuft)
+            s0, s1 = (xb + G, s1) if side == "west" else (s0, xa - G)
+    bx0, bx1 = s0, s1
+    for state, side in ((cw, "west"), (ccw, "east")):
+        if state == "c":
+            xa, xb = (a0, a0 + BACK) if side == "west" else (a1 - BACK, a1)
+            parts.append(S.cushion("wrap", xa, ff, zc, xb, fb, zc + 0.315, fabric, puff=0.55))
+            _tufts(parts, [((xa + xb) / 2, y) for y in (ff + 0.3 * (fb - ff), ff + 0.62 * (fb - ff))], zc + 0.315, tuft)
+            bx0, bx1 = (xb - 0.05, bx1) if side == "west" else (bx0, xa + 0.05)
+            s0, s1 = (xb + G, s1) if side == "west" else (s0, xa - G)
+    parts.append(S.cushion("back", bx0, fb - BACK, zc, bx1, fb, zc + 0.32, fabric, puff=0.55))
+    _tufts(parts, [(x, fb - BACK / 2) for x in (-0.28, 0.0, 0.28) if s0 + 0.05 < x < s1 - 0.05], zc + 0.32, tuft)
+    sf1 = fb - BACK - G
+    parts.append(S.cushion("seat", s0, ff, zc, s1, sf1, zc + 0.16, fabric, puff=0.55))
+    _tufts(parts, [(x, y) for x in (-0.17, 0.17) for y in (ff + 0.3 * (sf1 - ff), ff + 0.72 * (sf1 - ff))
+                   if s0 + 0.05 < x < s1 - 0.05], zc + 0.16, tuft)
+    return parts, rims
+
+
+def pit2_seat(facing, cw, ccw, back):
+    S.reset()
+    fabric = S.tinted("fabric", rough=0.95)
+    parts, rims = pit2_seat_parts(cw, ccw, back, fabric)
+    # Only the frame - the outside of the pit - is outlined: cushions and platform
+    # are flagged so finish() keeps the ring off them.
+    S.mark_part([o for o in parts if not o.name.startswith("frame")], "G")
+    root = S.group(parts)
+    S.face(root, facing)
+    order = ["south", "west", "north", "east"]
+    rot = {"south": 0, "west": 1, "north": 2, "east": 3}[facing]
+    rim_screen = {order[(order.index(sd) + rot) % 4] for sd in rims}
+    name = f"PitSeat_{facing}_{cw}{ccw}{back}"
+    raw, rawm, size = S.render(os.path.join(OUT, name + ".png"), os.path.join(OUT, name + "_m.png"),
+                               top=0.0, bottom=0.0)
+    # Only the outside of the pit is outlined: every side but the rims counts as joined.
+    finish(raw, rawm, size, os.path.join(OUT, name + ".png"), os.path.join(OUT, name + "_m.png"),
+           joined=set(BITS) - rim_screen, ringless="G", ring_only=rim_screen)
+
+
 # --- dining table: the 16 join variants --------------------------------------------
 
 BITS = {"north": 1, "east": 2, "south": 4, "west": 8}
@@ -1263,6 +1472,21 @@ if __name__ == "__main__":
             for cw, ccw, b in combos:
                 if {cw, ccw} == {"c", "j"}:
                     sectional(f, cw, ccw, b)
+    if "pit2" in which:
+        for i in range(16):
+            for c in range(16):
+                if all(not c & b or ({ns, ew} <= {s for s, bb in BITS.items() if i & bb}) for (ns, ew), b in DIAG.items()):
+                    if not c:
+                        pit2_floor(i, c)
+        for i in range(16):
+            for c in range(1, 16):
+                if all(not c & b or ({ns, ew} <= {s for s, bb in BITS.items() if i & bb}) for (ns, ew), b in DIAG.items()):
+                    pit2_floor(i, c)
+        for f in (only or FACINGS):
+            for cw in "ajc":
+                for ccw in "ajc":
+                    for b in ("", "b", "p"):
+                        pit2_seat(f, cw, ccw, b)
     if "pit" in which:
         from itertools import product
         for i in range(16):

@@ -80,11 +80,11 @@ def reset():
 _mats = {}
 
 
-def mat(name, color=None, rough=0.6, tint=False, metal=0.0, wave=None):
+def mat(name, color=None, rough=0.6, tint=False, metal=0.0, wave=None, noise=None):
     """A material. `tint` ones are the stuff-coloured grey; others take `color`
     (0-255 sRGB). `wave` = (scale, color2) adds woven/banded variation, used for
     rattan and rope."""
-    key = (name, color, rough, tint, metal, wave)
+    key = (name, color, rough, tint, metal, wave, noise)
     if key in _mats:
         return _mats[key]
     m = bpy.data.materials.new(name)
@@ -106,6 +106,20 @@ def mat(name, color=None, rough=0.6, tint=False, metal=0.0, wave=None):
         r.color_ramp.elements[1].color = (*base, 1)
         nt.links.new(w.outputs["Fac"], r.inputs["Fac"])
         nt.links.new(r.outputs["Color"], p.inputs["Base Color"])
+    if noise:
+        # A fine, even grain (felt, carpet pile): noise between the colour and a
+        # slightly darker one.
+        scale, c2 = noise
+        nz = nt.nodes.new("ShaderNodeTexNoise")
+        nz.inputs["Scale"].default_value = scale
+        nz.inputs["Detail"].default_value = 4.0
+        r2 = nt.nodes.new("ShaderNodeValToRGB")
+        r2.color_ramp.elements[0].position = 0.35
+        r2.color_ramp.elements[1].position = 0.65
+        r2.color_ramp.elements[0].color = (*srgb(c2), 1)
+        r2.color_ramp.elements[1].color = (*base, 1)
+        nt.links.new(nz.outputs["Fac"], r2.inputs["Fac"])
+        nt.links.new(r2.outputs["Color"], p.inputs["Base Color"])
     m["slopkea_tint"] = bool(tint)
     _mats[key] = m
     return m
@@ -162,8 +176,10 @@ def box(name, x0, y0, z0, x1, y1, z1, material, bevel=0.02, bevel_sides="all", s
         mod.width = bevel
         mod.segments = segments
         mod.limit_method = "WEIGHT"
+    # A square box is flat-shaded: smooth normals would bend towards its sides and
+    # shade a flat top darker towards its edges (a carpet showed every cell).
     for f in ob.data.polygons:
-        f.use_smooth = True
+        f.use_smooth = bevel > 0
     return _link(ob)
 
 
