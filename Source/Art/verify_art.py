@@ -274,7 +274,9 @@ for cx, cz in ((0, 2), (2, 2), (0, 0), (2, 0)):
         scene = {(x, cz): ("sect", hface) for x in range(3)}
         scene.update({(cx, z): ("sect", vface) for z in range(3)})
         scene[(cx, cz)] = ("sect", cface)
-        for name, fn in (("sectional", sect_path), ("pit seat", dp.pitseat_path)):
+        # The sectional only: a pit seat's front faces the pit's own carpet, so it is
+        # not outlined (only the outside of the pit is) - see draw_pit.build_pitseat.
+        for name, fn in (("sectional", sect_path),):
             tiles = {c: fn(t[1], *compose.sectional_states(scene, c), back=compose.sectional_back(scene, c))
                      for c, t in scene.items()}
             g = inside_corner_gaps(tiles, cx, cz)

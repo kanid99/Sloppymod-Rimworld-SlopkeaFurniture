@@ -677,17 +677,7 @@ def art3d_targets():
     from draw_modular import rug_variants as _rv
     for i, c in _rv():
         yield f"Rug_{i}_{c}", f"{ROOT}/Rug/Slopkea_Rug_{i}_{c}", None         # all stuff: Cutout, no mask
-    PIT = f"{ROOT}/Pit"
-    for f in FACINGS:
-        for cw in "ajc":
-            for ccw in "ajc":
-                for back in ("", "b", "p"):
-                    v = f"{f}_{cw}{ccw}{back}"
-                    yield f"PitSeat_{v}", f"{PIT}/Slopkea_PitSeat_{v}", f"{PIT}/Slopkea_PitSeat_{v}_m"
-        yield f"PitSeat_{f}_aa", f"{PIT}/Slopkea_PitSeat_{f}", f"{PIT}/Slopkea_PitSeat_{f}m"
-    from draw_modular import rug_variants
-    for i, c in rug_variants():
-        yield f"Pit_{i}_{c}", f"{PIT}/Slopkea_Pit_{i}_{c}", f"{PIT}/Slopkea_Pit_{i}_{c}_m"
+    # (The conversation pit is drawn in 2D again: draw_pit.py.)
     from slopkea_units import corner_variants, variant_name
     for i, c in [(i, 0) for i in range(16)] + list(corner_variants()):
         v = variant_name(i, c)

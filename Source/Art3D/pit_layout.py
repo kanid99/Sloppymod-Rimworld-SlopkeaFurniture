@@ -43,6 +43,9 @@ def tint(path, col):
     return x
 
 
+PREFIX = ""                 # "Slopkea_" for the shipped textures (Textures/.../Pit)
+
+
 def draw(cells, seats, d, cell_px=192, carpet=(150, 140, 125), fabric=(120, 130, 150)):
     xs = [c[0] for c in cells]; ys = [c[1] for c in cells]
     W, H = (max(xs) - min(xs) + 1) * cell_px, (max(ys) - min(ys) + 1) * cell_px
@@ -50,10 +53,10 @@ def draw(cells, seats, d, cell_px=192, carpet=(150, 140, 125), fabric=(120, 130,
     full = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     pos = lambda c: ((c[0] - min(xs)) * cell_px, (max(ys) - c[1]) * cell_px)
     for c in cells:
-        floor.alpha_composite(tint(os.path.join(d, floor_name(cells, c)), carpet).resize((cell_px, cell_px)), pos(c))
+        floor.alpha_composite(tint(os.path.join(d, PREFIX + floor_name(cells, c)), carpet).resize((cell_px, cell_px)), pos(c))
     full.alpha_composite(floor)
     for c in sorted(seats, key=lambda c: -c[1]):
-        sp = tint(os.path.join(d, "Pit" + "Seat_" + variant(seats, c)), fabric).resize((cell_px, cell_px))
+        sp = tint(os.path.join(d, PREFIX + "PitSeat_" + variant(seats, c)), fabric).resize((cell_px, cell_px))
         full.alpha_composite(sp, pos(c))
     return full
 
@@ -62,9 +65,9 @@ def seams(cells, seats, d):
     """Mean abs difference across every seam between two cells, each cell seen as
     in game: its floor, with its seat (if any) over it."""
     def cell_img(c):
-        im = Image.open(os.path.join(d, floor_name(cells, c) + ".png")).convert("RGBA")
+        im = Image.open(os.path.join(d, PREFIX + floor_name(cells, c) + ".png")).convert("RGBA")
         if c in seats:
-            im.alpha_composite(Image.open(os.path.join(d, "PitSeat_" + variant(seats, c) + ".png")).convert("RGBA"))
+            im.alpha_composite(Image.open(os.path.join(d, PREFIX + "PitSeat_" + variant(seats, c) + ".png")).convert("RGBA"))
         return im.load()
     imgs = {c: cell_img(c) for c in cells}
     out = []
@@ -84,7 +87,8 @@ def seams(cells, seats, d):
 
 if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else "pits.png"
-    d = sys.argv[2] if len(sys.argv) > 2 else "Source/Art3D/out"
+    d = sys.argv[2] if len(sys.argv) > 2 else "Textures/Things/Building/Furniture/Slopkea/Pit"
+    PREFIX = "Slopkea_" if "Textures" in d or os.path.exists(os.path.join(d, "Slopkea_Pit_0_0.png")) else ""
     ims = [draw(c, s, d, 144) for c, s in PITS.values()]
     W = sum(i.width for i in ims) + 40 * len(ims) + 20
     bg = Image.new("RGBA", (W, max(i.height for i in ims) + 60), (118, 104, 84, 255))
