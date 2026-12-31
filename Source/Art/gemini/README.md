@@ -40,3 +40,4 @@ Not followed: squarer sofa (its note for the same chair asks for softer steps), 
 - **Swings and rocking chairs painted over blocks:** `blocks2.py`, `painted2.py`, `pictures/slopkea-swings-rockers-blocks.png`. Edges stayed put (99.9-100% overlap), but the swings lost the
   character the freely painted ones have (square pillows, long ropes, splayed frames). Blocks keep heights and angles right; they also keep out what wasn't modelled.
 - In the mod since 0.9.48: the painted papasan and the five fixes.
+- **Owner's decision, 2026-12-31:** keep the swings (especially their pillows) and both rocking chairs as they are in the mod. The block versions aren't used. The softer couch is still waiting for an answer.
