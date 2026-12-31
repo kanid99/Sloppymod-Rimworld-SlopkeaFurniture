@@ -113,7 +113,7 @@
   <ThingDef ParentName="SlopkeaRockingChairBase">
     <defName>Slopkea_RockingChairWood</defName>
     <label>GUNGVIK wooden rocking chair</label>
-    <description>A slatted rocking chair, all one wood, with spindles up the back. Rocks gently while someone sits in it. Assembly requires the included hex key and no fewer than three attempts.</description>
+    <description>A chunky rocking chair, all one wood, with broad slats up the back. Rocks gently while someone sits in it. Assembly requires the included hex key and no fewer than three attempts.</description>
     <graphicData>
       <texPath>Things/Building/Furniture/Slopkea/RockingChair/Slopkea_RockingChairWood</texPath>
       <graphicClass>Graphic_Multi</graphicClass>
@@ -136,7 +136,7 @@
   <ThingDef ParentName="SlopkeaRockingChairBase">
     <defName>Slopkea_RockingChairCloth</defName>
     <label>GUNGVIK glider rocker</label>
-    <description>An overstuffed nursery glider: channel-tufted back, pillow arms and a deep seat cushion on a white painted frame. The upholstery is whatever fabric or leather it is built from. Glides smoothly back and forth while someone sits in it. Ottoman sold separately, eventually.</description>
+    <description>An overstuffed nursery glider: a tall winged back, padded arms and a deep seat cushion on a wooden base. The upholstery is whatever fabric or leather it is built from. Glides smoothly back and forth while someone sits in it. Ottoman sold separately, eventually.</description>
     <thingClass>SlopkeaFurniture.Building_SlopkeaGlider</thingClass>
     <graphicData>
       <texPath>Things/Building/Furniture/Slopkea/RockingChair/Slopkea_RockingChairCloth</texPath>
@@ -166,7 +166,7 @@
   <ThingDef ParentName="SlopkeaFurnitureBase">
     <defName>Slopkea_Desk</defName>
     <label>LÅNGBORD desk segment</label>
-    <description>A flat-pack desk panel. Drag out any shape - a long bench, an L, a U around a very important chair - and neighbouring panels join into one desk. Every panel is a research spot, worked from its front.</description>
+    <description>A flat-pack desk panel. Drag out any shape - a long bench, an L, a U around a very important chair - and neighbouring panels join into one desk. A green writing mat runs along the top and there are drawers along the front. Every panel is a research spot, worked from its front.</description>
     <thingClass>SlopkeaFurniture.Building_SlopkeaDesk</thingClass>
     <graphicData>
       <texPath>Things/Building/Furniture/Slopkea/Desk/Slopkea_Desk_0</texPath>
@@ -270,11 +270,12 @@
   <ThingDef ParentName="SlopkeaFurnitureBase">
     <defName>Slopkea_Rug</defName>
     <label>MATTBIT rug segment</label>
-    <description>A square of rug. Drag out any shape and the squares join into one rug, with a border that follows the outline and turns every corner. Furniture can stand on it. Vacuuming not included.</description>
+    <description>A square of rug. Drag out any shape and the squares join into one rug, with a cream stripe that follows the outline and turns every corner, and a fringe at both ends. Furniture can stand on it. Vacuuming not included.</description>
     <thingClass>SlopkeaFurniture.Building_SlopkeaRug</thingClass>
     <graphicData>
       <texPath>Things/Building/Furniture/Slopkea/Rug/Slopkea_Rug_0_0</texPath>
       <graphicClass>Graphic_Single</graphicClass>
+      <shaderType>CutoutComplex</shaderType>
       <drawSize>(1,1)</drawSize>
     </graphicData>
     <altitudeLayer>FloorEmplacement</altitudeLayer>
@@ -614,7 +615,7 @@
   <ThingDef ParentName="SlopkeaFurnitureBase">
     <defName>Slopkea_Divider</defName>
     <label>VIKSKÄRM room divider</label>
-    <description>A folding paper screen. Drag it out along a line - it turns corners - to split a room without building a wall. Blocks line of sight; people can still squeeze past.</description>
+    <description>A slatted wooden screen. Drag it out along a line - it turns corners - to split a room without building a wall. Blocks line of sight; people can still squeeze past.</description>
     <thingClass>SlopkeaFurniture.Building_SlopkeaDivider</thingClass>
     <graphicData>
       <texPath>Things/Building/Furniture/Slopkea/Divider/Slopkea_Divider_0</texPath>
@@ -740,7 +741,7 @@
   <ThingDef ParentName="SlopkeaKitchenBase">
     <defName>Slopkea_WallOven</defName>
     <label>SKÅPKÖK wall oven</label>
-    <description>A tall built-in oven tower with a cupboard over and a drawer under. Joins the kitchen run and cooks everything an electric stove cooks, a little faster than the hob.</description>
+    <description>A tall built-in oven with a glass door and a row of knobs. Joins the kitchen run and cooks everything an electric stove cooks, a little faster than the hob.</description>
     <thingClass>SlopkeaFurniture.Building_SlopkeaOven</thingClass>
     <graphicData>
       <texPath>Things/Building/Furniture/Slopkea/Kitchen/Slopkea_Oven</texPath>
@@ -790,7 +791,7 @@
   <ThingDef ParentName="SlopkeaKitchenBase">
     <defName>Slopkea_Fridge</defName>
     <label>SKÅPKÖK fridge</label>
-    <description>A tall panel-fronted fridge with a freezer drawer, built into the kitchen run. Stores food, and while it has power, nothing kept in it rots.</description>
+    <description>A tall two-door steel fridge, built into the kitchen run. Stores food, and while it has power, nothing kept in it rots.</description>
     <thingClass>SlopkeaFurniture.Building_SlopkeaFridge</thingClass>
     <graphicData>
       <texPath>Things/Building/Furniture/Slopkea/Kitchen/Slopkea_Fridge</texPath>
@@ -991,12 +992,14 @@
   <ThingDef ParentName="SlopkeaSwingBase">
     <defName>Slopkea_SwingDaybed</defName>
     <label>GUNGBÄDD daybed swing</label>
-    <description>A deep wooden porch swing with a slatted back, scroll arms and a thick cream cushion piled with pillows, hung from the ceiling on rope. Seats two, sways gently while anyone's in it. Needs a roof to hang from.</description>
+    <description>A deep wooden porch swing with a slatted back, broad arms and a thick cream cushion piled with pillows, hung from the ceiling on rope. Seats two, sways gently while anyone's in it. Needs a roof to hang from.</description>
     <graphicData>
       <texPath>Things/Building/Furniture/Slopkea/Swing/Slopkea_SwingDaybed</texPath>
       <graphicClass>Graphic_Multi</graphicClass>
       <shaderType>CutoutComplex</shaderType>
-      <drawSize>(2,1)</drawSize>
+      <drawSize>(2,2)</drawSize>
+      <drawOffsetNorth>(0,0,0.5)</drawOffsetNorth>
+      <drawOffsetSouth>(0,0,0.5)</drawOffsetSouth>
     </graphicData>
     <stuffCategories>
       <li>Woody</li>
@@ -1018,12 +1021,14 @@
   <ThingDef ParentName="SlopkeaSwingBase">
     <defName>Slopkea_SwingRattan</defName>
     <label>KORGSVING rattan swing</label>
-    <description>A curved rattan basket swing on steel chains, filled with a deep tufted cushion of whatever fabric or leather it's built from. Seats two, sways gently while anyone's in it. Needs a roof to hang from.</description>
+    <description>A curved rattan basket swing on steel hooks and rope, filled with a deep cushion of whatever fabric or leather it's built from. Seats two, sways gently while anyone's in it. Needs a roof to hang from.</description>
     <graphicData>
       <texPath>Things/Building/Furniture/Slopkea/Swing/Slopkea_SwingRattan</texPath>
       <graphicClass>Graphic_Multi</graphicClass>
       <shaderType>CutoutComplex</shaderType>
-      <drawSize>(2,1)</drawSize>
+      <drawSize>(2,2)</drawSize>
+      <drawOffsetNorth>(0,0,0.5)</drawOffsetNorth>
+      <drawOffsetSouth>(0,0,0.5)</drawOffsetSouth>
     </graphicData>
     <stuffCategories>
       <li>Fabric</li>
@@ -1047,12 +1052,14 @@
   <ThingDef ParentName="SlopkeaSwingBase">
     <defName>Slopkea_SwingPlatform</defName>
     <label>PLATTSVING platform swing</label>
-    <description>A flat white-painted platform swing on rope, with a long cushion of whatever fabric or leather it's built from and two pillows. Seats two, sways gently while anyone's in it. Needs a roof to hang from.</description>
+    <description>A flat plank platform swing on rope, with a long cushion of whatever fabric or leather it's built from and two pillows. Seats two, sways gently while anyone's in it. Needs a roof to hang from.</description>
     <graphicData>
       <texPath>Things/Building/Furniture/Slopkea/Swing/Slopkea_SwingPlatform</texPath>
       <graphicClass>Graphic_Multi</graphicClass>
       <shaderType>CutoutComplex</shaderType>
-      <drawSize>(2,1)</drawSize>
+      <drawSize>(2,2)</drawSize>
+      <drawOffsetNorth>(0,0,0.5)</drawOffsetNorth>
+      <drawOffsetSouth>(0,0,0.5)</drawOffsetSouth>
     </graphicData>
     <stuffCategories>
       <li>Fabric</li>

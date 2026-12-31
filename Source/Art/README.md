@@ -267,3 +267,14 @@ same rules as the game.
 | `Slopkea_RockingChair<Wood/Cloth>_<rot>` | 192x192 | 1x1; the cloth chair has `<rot>m` masks |
 | `About/Preview.png` | 640x360 | composited from the shipped textures |
 | `About/ModIcon.png` | 256x256 | one sectional corner, which still reads at 32px |
+
+## The current look: `gemini/` (0.9.44)
+
+Every piece except the papasan, the bookends and the conversation pit is made from pictures drawn by Gemini and approved by the owner. `gemini/chairs_storage.py` makes the rocking
+chairs, wardrobe, cube shelf and bookcase; `gemini/pieces.py` makes the rest (`swings sofa shapes bench tall`, or nothing for all). Run them inside `Source/Art/gemini/`; they write
+`gemini/sprites/`. Then `python3 Source/Art/draw_sprites.py --place-only` from the repository root copies them into `Textures/`, over the 2D and 3D versions, and makes the masks red-only.
+
+* Chairs and swings are cut out of the pictures. Everything that joins is drawn on exact tiles in the pictures' style, so the seams meet.
+* Swings are 2x2-cell sprites on 1x2-cell furniture: `drawSize` (2,2), and half a cell of `drawOffset` when they face north or south.
+* The rug has masks, so its stripe and fringe stay cream.
+* Measured from the game's own art: outline 3% of a cell; a cabinet's front starts halfway down and is 80% as bright as its top; side views are mirrored.

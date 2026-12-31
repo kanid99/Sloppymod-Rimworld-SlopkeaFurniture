@@ -118,8 +118,7 @@ n_rug = 0
 for i, c in dm.rug_variants():
     p = dm.rug_path(i, c)
     check(os.path.exists(p), f"missing {p}")
-    if os.path.exists(p):
-        check_edges(p, {s_ for s_, b in BITS.items() if not i & b})
+    check(os.path.exists(p[:-4] + "_m.png"), f"missing mask for {p}")      # the stripe and fringe keep their cream
     n_rug += 1
 check(n_rug == 47, f"{n_rug} rug variants, expected 47")
 for f in FACINGS:
@@ -214,7 +213,7 @@ for kind in ("Papasan",) + dsw.SWINGS:
         for q in (dsw.path(kind, f), dsw.path(kind, f, True)):
             check(os.path.exists(q), f"missing {q}")
         if kind != "Papasan" and os.path.exists(dsw.path(kind, f)):
-            want = (2 * CELL, CELL) if f in ("north", "south") else (CELL, 2 * CELL)
+            want = (2 * CELL, 2 * CELL)      # taller than the swing's own tiles: drawSize (2,2) in the def
             got = Image.open(dsw.path(kind, f)).size
             check(got == want, f"{dsw.path(kind, f)}: {got}, want {want}")
 

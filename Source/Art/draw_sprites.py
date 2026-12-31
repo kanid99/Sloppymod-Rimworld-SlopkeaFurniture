@@ -7,11 +7,12 @@ neighbours; verify_art.py checks the two agree.
 """
 import os
 import shutil
+import sys
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 from slopkea_units import CORNER, corner_variants, corners_of, inside_corner_outline, variant_name
-from slopkea_draw import (C, px, SS, LIFT, CCW, CW, OPP, SEAM, TOP, TOP_LIT, WALL, WALL_DARK, FOOT,
+from slopkea_draw import (C, CELL, px, SS, LIFT, CCW, CW, OPP, SEAM, TOP, TOP_LIT, WALL, WALL_DARK, FOOT,
                           Canvas, local_rect)
 
 ROOT = "Textures/Things/Building/Furniture/Slopkea"
@@ -670,6 +671,42 @@ def place_3d():
     print(f"placed {n} 3D-rendered textures")
 
 
+# The furniture's current look: sprites made from Gemini's pictures (Source/Art/gemini). They go on last,
+# over the 2D and 3D versions of the same pieces. The papasan, bookends and conversation pit are not among them.
+GEMINI = "Source/Art/gemini/sprites"
+
+
+def gemini_targets():
+    own = {"RockerWood": "RockerWood", "Glider": "RockerCloth"}
+    for name, tex, mask in art3d_targets():
+        kind, _, rest = name.partition("_")
+        if kind == "Papasan":
+            continue
+        yield f"{own.get(kind, kind)}_{rest}", tex, (tex + "_m" if kind == "Rug" else mask)
+    from draw_kitchen import book_path
+    for f in FACINGS:
+        for cw in "oj":
+            for ccw in "oj":
+                yield f"Bookcase_{f}_{cw}{ccw}", book_path(f, cw, ccw)[:-4], book_path(f, cw, ccw, True)[:-4]
+        yield f"Bookcase_{f}_oo", f"{ROOT}/Bookcase/Slopkea_Bookcase_{f}", f"{ROOT}/Bookcase/Slopkea_Bookcase_{f}m"
+
+
+def place_gemini():
+    n = 0
+    for name, tex, mask in gemini_targets():
+        shutil.copy(f"{GEMINI}/{name}.png", tex + ".png")
+        if mask:
+            src = f"{GEMINI}/{name}_m.png"                              # no mask drawn: all of it takes the material
+            m = Image.open(src).convert("L") if os.path.exists(src) else Image.new("L", (CELL, CELL), 255)
+            # Red only: green would be a second colour.
+            zero = Image.new("L", m.size, 0)
+            Image.merge("RGB", (m, zero, zero)).save(mask + ".png")
+        n += 1
+    print(f"placed {n} textures from Gemini's pictures")
+
+
 if __name__ == "__main__":
-    main()
-    place_3d()
+    if "--place-only" not in sys.argv:
+        main()
+        place_3d()
+    place_gemini()

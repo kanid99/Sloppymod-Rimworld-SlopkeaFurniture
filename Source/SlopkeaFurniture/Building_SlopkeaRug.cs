@@ -44,7 +44,7 @@ namespace SlopkeaFurniture
         public override void Print(SectionLayer layer)
         {
             string path = TexPrefix + Neighbors.JoinedBits<Building_SlopkeaRug>(this) + "_" + CornerBits();
-            Neighbors.PrintVariant(layer, this, path, ShaderDatabase.Cutout);
+            Neighbors.PrintVariant(layer, this, path, ShaderDatabase.CutoutComplex);
         }
     }
 }
