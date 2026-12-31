@@ -1,0 +1,8 @@
+# Painting the whole couch in the style of Gemini's own chair
+The owner likes the painted chair a lot better than the drawn couch. Upload three pictures in one go (each upload needs an approval): `chair-painted.jpg`, `couch-ring-blocks.png`, `couch-ends-blocks.png`.
+
+**First message:** Three pictures are attached. The FIRST is your own painted armchair: it is the style to copy exactly, with its puffy rounded padding, its silhouette that bulges a little where arm, back and seat meet, its soft dark folds between top and front, its cushion that is lighter in the middle and darker toward its edges, and its heavy black outline. The SECOND is a layout of one big couch round a square gap. Create an image by painting the SECOND picture in the style of the FIRST. Keep the size, the position and the angle of every seat; the couch is cut into equal squares later, so every seam between two seats must stay exactly where it is, straight, and look the same at every seam. All matte blue cloth, no wood, no pillows, no buttons, no grain, no shine. Flat #00FF00 background, also in the square gap. I will ask for the third picture after that.
+
+**Second message:** Now paint the THIRD picture the same way, in the same style and the same blue: a two-seat couch from the front, from behind and facing right, and a single chair from the front, facing right and from behind. Keep every position, size and seam.
+
+**Then:** cut on the grid in `couch-where.json`, even out the seams, mirror east to west, and draw the rare pieces (back to back, posts, three backs) to match. Compare with the couch in the mod. Don't publish before the owner has seen it.

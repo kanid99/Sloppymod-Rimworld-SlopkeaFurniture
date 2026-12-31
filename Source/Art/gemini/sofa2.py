@@ -21,9 +21,20 @@ class C:
         if line: s.v[m&(e<.0125)]=LINE
     def hull(s,m,r=.115): s.al|=s.rnd(m,r)
     def shadow(s,m,dist,w=.06,k=.16): z=m&(dist>=0)&(dist<w); s.v[z]*=(1-k*(1-dist/w)[z]**1.4)
+def post(f,cw,ccw):
+    """Seats back-to-side round a square: no back, an all-round cushion, and a round post where they meet."""
+    st={CW[f]:cw,CCW[f]:ccw}; t=C(); bx=t.bx; o=.2; op=(set() if 'c' in(cw,ccw) else {f})|{q for q in st if st[q]!='j'}; e=lambda q,v,w: v if q in op else w
+    t.hull(bx(e('west',0,-o),e('north',0,-o),e('east',1,1+o),e('south',1,1+o)))
+    if f=='south': t.v[bx(-o,.88,1+o,1+o)]=.50
+    t.part(bx(0,0,1,.925 if f=='south' else 1),.90,.105,.24,fold=HS if f=='south' else None,to=.80)
+    js=[q for q in st if st[q]=='j']
+    if js:
+        pr={OPP[f],js[0]}; px,py=(1. if 'east' in pr else 0.),(1. if 'south' in pr else 0.); r=np.hypot(X-px,Y-py); q=r<.42; d=(.42-r)
+        t.shadow(~q,r-.42,.06,.16); t.v[q]=(1-.17*(1-np.clip(d/.11,0,1))**1.8)[q]; t.v[q&(d<.0125)]=LINE
+    return out(t,None)
 def seat(f,cw,ccw,back=''):
     if f=='west': return mirror(seat('east',ccw,cw,back))
-    if back=='p': return P2.seat(f,cw,ccw,back)
+    if back=='p': return post(f,cw,ccw)
     st={CW[f]:cw,CCW[f]:ccw}; cor='c' in(cw,ccw); bk={OPP[f]}|{q for q in st if st[q]=='c'}; fl=OPP[f] if back else None; t=C(); bx=t.bx; o=.2
     nb,sb,wb,eb=('north' in bk,'south' in bk,'west' in bk,'east' in bk); face=sb and fl!='south'; three=nb and sb
     no=0 if (fl=='north' or not(nb or st.get('north')=='a')) else .015
@@ -71,14 +82,14 @@ def seat(f,cw,ccw,back=''):
     t.part(M,1.,.075,.17,d=.09)
     if face or aS:                                                                                  # the top rolls over into the rear panel
         z=(bx(0,HB-.045,1,HB+.03) if face else (bx(0,HB-.045,B,HB+.03) if wb else bx(1-B,HB-.045,1,HB+.03))); q=np.clip((Y-HB+.045)/.07,0,1); q=q*q*(3-2*q); inn=(X>.02)&(X<.98) if face else ((X>.02)&(X<B-.015) if wb else (X<.98)&(X>1-B+.015)); z&=inn; t.v[z]=(.985*(1-q)+DARK*.985*q)[z]
-    p=P2.P(.6); s_=np.s_[E:E+N,E:E+N]; p.v=t.v[s_].copy(); p.al=t.al[s_].copy()
-    if not nb and f!='north' and not aN: pass
-    # the ring: from the whole silhouette, so joined edges stay open
-    big=t.al; em=big.copy()
+    em=None
     if cor and 'j' in(cw,ccw):
-        j=CW[f] if cw=='j' else CCW[f]; pr={f,j}; em&=~((Y<0 if 'north' in pr else Y>=1)&(X<0 if 'west' in pr else X>=1))
-    d=nd.distance_transform_edt(em)[s_]; k=d<RING; v=np.where(k,0,p.v*255); al=p.al.astype(np.float32); dn=lambda a:a.reshape(CELL,SS,CELL,SS).mean((1,3)); A=dn(al); w=np.maximum(A,1e-3)
-    V=dn(v*al)/w; MM=dn((p.al&~k).astype(np.float32))/w
+        j=CW[f] if cw=='j' else CCW[f]; pr={f,j}; em=(Y<.05 if 'north' in pr else Y>=1)&(X<0 if 'west' in pr else X>=1)
+    return out(t,em)
+def out(t,empty):
+    """The cell itself, with the outline taken from the whole silhouette, so joined edges stay open."""
+    s_=np.s_[E:E+N,E:E+N]; big=t.al if empty is None else t.al&~empty; d=nd.distance_transform_edt(big)[s_]; k=d<RING; A0=t.al[s_]; al=A0.astype(np.float32)
+    v=np.where(k,0,t.v[s_]*255); dn=lambda a:a.reshape(CELL,SS,CELL,SS).mean((1,3)); A=dn(al); w=np.maximum(A,1e-3); V=dn(v*al)/w; MM=dn((A0&~k).astype(np.float32))/w
     return Image.fromarray(np.dstack([V,V,V,A*255]).clip(0,255).astype(np.uint8),'RGBA'),Image.fromarray((MM*255).astype(np.uint8))
 if __name__=='__main__':
     import os
