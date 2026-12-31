@@ -183,21 +183,28 @@ for name, sample in (("Bench", dmo.side_path("Bench", "north", "o", "o")),
     got = mf.split(f'{name} = "', 1)[1].split('"', 1)[0]
     check(sample.startswith("Textures/" + got), f"MoreFurniture.cs {name}: {got} vs {sample}")
 
-# Conversation pit: the floor (rug-like variants) and the built-in seats.
+# Conversation pit: the wood and carpet quarters, and the cushions (ConversationPit.cs, draw_pit.py).
+import random
 import draw_pit as dp
+import pit_layout as pl
 cp = open("Source/SlopkeaFurniture/ConversationPit.cs").read()
-for name, sample in (("Building_SlopkeaPit ", dp.pit_path(0, 0)), ("Building_SlopkeaPitSeat ", dp.pitseat_path("north", "a", "a"))):
-    got = re.search(r'TexPrefix => "([^"]+)"', cp.split(name, 1)[1]).group(1)
-    check(sample.startswith("Textures/" + got), f"ConversationPit.cs {name.strip()}: {got} vs {sample}")
-for i, c in dm.rug_variants():
-    for q in (dp.pit_path(i, c), dp.pit_path(i, c, True)):
-        check(os.path.exists(q), f"missing {q}")
+check(f'Folder = "{dp.PIT_DIR[len("Textures/"):]}/"' in cp, "ConversationPit.cs: Folder does not match draw_pit.PIT_DIR")
+check(f"Cell = {dp.CELL}f, Margin = {dp.MARGIN}f, Lap = {dp.LAP}f" in cp, "ConversationPit.cs: sizes do not match draw_pit.py")
 for f in FACINGS:
     for cw in SIDE_STATES:
         for ccw in SIDE_STATES:
             for kind in ("", "b", "p"):
                 for q in (dp.pitseat_path(f, cw, ccw, back=kind), dp.pitseat_path(f, cw, ccw, True, kind)):
                     check(os.path.exists(q), f"missing {q}")
+rnd = random.Random(1)                  # any shape, any seats: every piece the rules ask for must exist
+for _ in range(400):
+    cells = {(x, y) for x in range(6) for y in range(6) if rnd.random() < 0.75}
+    seats = {c: rnd.choice("NESW") for c in cells if rnd.random() < rnd.choice((0, 0.2, 0.6))}
+    pit = pl.Pit(cells, seats)
+    for c in cells:
+        for q, kind, a, b, d in pit.pieces(c):
+            n = f"{dp.PIT_DIR}/{dp.piece_name(kind, q, a, b, d)}"
+            check(os.path.exists(n + ".png") and (kind == "B" or os.path.exists(n + "_m.png")), f"missing {n}")
 
 # Papasan and swings: free-standing views, all four facings, with masks; the
 # swings are 2x1 (east/west views 1x2).
@@ -274,8 +281,6 @@ for cx, cz in ((0, 2), (2, 2), (0, 0), (2, 0)):
         scene = {(x, cz): ("sect", hface) for x in range(3)}
         scene.update({(cx, z): ("sect", vface) for z in range(3)})
         scene[(cx, cz)] = ("sect", cface)
-        # The sectional only: a pit seat's front faces the pit's own carpet, so it is
-        # not outlined (only the outside of the pit is) - see draw_pit.build_pitseat.
         for name, fn in (("sectional", sect_path),):
             tiles = {c: fn(t[1], *compose.sectional_states(scene, c), back=compose.sectional_back(scene, c))
                      for c, t in scene.items()}

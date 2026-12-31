@@ -233,21 +233,14 @@ shelving. The divider and planter take bit variants like the table.
 
 ## Conversation pit
 
-`draw_pit.py`. RimWorld can't lower the ground, so the pit is an illusion built from
-three cues:
+`draw_pit.py` (needs numpy and scipy too), redrawn in 0.9.43 from measurements of the owner's reference picture; it isn't a 3D render, so the look stays
+the picture's own. `pit_layout.py` puts whole pits together the way `ConversationPit.cs` does, to look at.
 
-* **The floor** (`Slopkea_Pit_<sides>_<corners>`, rug-style joins): sunken carpet that
-  darkens towards its walls. Round the outside of the shape run the rim and the step-down
-  walls. The far wall shows its whole face, the side walls show a sliver, and the near wall
-  shows only its rim, as you'd see them looking down into a pit. The walls cast shadows onto
-  the carpet, and inside corners turn the far wall's face.
-* **The seats** (`Slopkea_PitSeat_...`) are the sectional drawn built in: no plinth or feet,
-  and the room's rim runs along their back and open ends, above the cushions.
-* **No outline round the outside.** The rim is the room floor, so the edge is where it
-  falls away: `drop_edge` draws a dark line on the rim's inner edge and a soft shadow below
-  it. An outline round the outside would fence the pit off like a raised object.
-
-The rim and walls are untinted plaster, and the carpet and seats take the stuff colour.
+* **The wood and carpet are quarter cells** (`Slopkea_PitF_*` for the floor, `Slopkea_PitB_*` under a seat). A quarter depends only on the two sides it
+  touches, and a few dozen make any shape. They overhang the cell where the raised frame does.
+* **The cushions are a layer of their own** (`Slopkea_PitSeat_*`) and only they take the seat's stuff. The carpet takes the floor's. Wood is untinted.
+* **Rules from the picture:** a raised frame with a black outline and a dark front goes round the seats. In front of them a wooden ledge steps down to the carpet.
+  An open edge with a seat along it is a way in and gets two steps; one with none gets a thin frame. Neither has a black outline.
 
 ## The contract with the C#
 

@@ -856,10 +856,10 @@
   <ThingDef ParentName="SlopkeaFurnitureBase">
     <defName>Slopkea_PitFloor</defName>
     <label>SÄNKA conversation pit floor</label>
-    <description>The floor of a sunken conversation pit, carpeted in whatever fabric or leather it is built from. Drag out any shape: the pieces join into one pit, with the step-down walls and rim running round the outside. Line the inside with SÄNKA pit seats, and put a coffee table in the middle - furniture stands on it.</description>
+    <description>The floor of a sunken conversation pit, carpeted in whatever fabric or leather it is built from. Drag out any shape: the pieces join into one pit, framed in wood round the outside. Line the inside with SÄNKA pit seats: a wooden ledge runs in front of them, and the sides left open get steps down. Put a coffee table in the middle - furniture stands on it.</description>
     <thingClass>SlopkeaFurniture.Building_SlopkeaPit</thingClass>
     <graphicData>
-      <texPath>Things/Building/Furniture/Slopkea/Pit/Slopkea_Pit_0_0</texPath>
+      <texPath>Things/Building/Furniture/Slopkea/Pit/Slopkea_Pit</texPath>
       <graphicClass>Graphic_Single</graphicClass>
       <shaderType>CutoutComplex</shaderType>
       <drawSize>(1,1)</drawSize>
@@ -896,7 +896,7 @@
   <ThingDef ParentName="SlopkeaFurnitureBase">
     <defName>Slopkea_PitSeat</defName>
     <label>SÄNKA pit seat</label>
-    <description>Built-in banquette seating for a SÄNKA conversation pit. Drag a run of seats round the inside of the pit: they join into one long seat, turn corners, and lean their backs against the pit wall. Comfier than it has any right to be.</description>
+    <description>Built-in banquette seating for a SÄNKA conversation pit. Drag a run of seats round the inside of the pit: they join into one long seat, turn corners, and get a raised wooden frame round the outside. Every seat can be its own colour. Comfier than it has any right to be.</description>
     <thingClass>SlopkeaFurniture.Building_SlopkeaPitSeat</thingClass>
     <graphicData>
       <texPath>Things/Building/Furniture/Slopkea/Pit/Slopkea_PitSeat</texPath>

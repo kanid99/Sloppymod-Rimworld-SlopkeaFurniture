@@ -104,12 +104,12 @@ def build_table(i, c=0):
 _RUN_ALPHA = {}
 
 
-def run_alpha(facing, pit=False):
+def run_alpha(facing):
     """The finished silhouette of a plain run seat (joined both sides), at working
     resolution. An inside corner is outlined against these, its real neighbours."""
-    key = (facing, pit)
+    key = facing
     if key not in _RUN_ALPHA:
-        cv = build_sectional(facing, "j", "j", pit=pit)
+        cv = build_sectional(facing, "j", "j")
         _RUN_ALPHA[key] = cv.img.getchannel("A").point(lambda v: 255 if v > 127 else 0)
     return _RUN_ALPHA[key]
 
@@ -153,16 +153,12 @@ def crease(cv, r, edge):
     cv.img.alpha_composite(shade, (x0, y0))
 
 
-def draw_sectional(facing, cw, ccw, back=False, pit=False):
-    cv = build_sectional(facing, cw, ccw, back, pit)
-    if pit:
-        from draw_pit import pitseat_path
-        cv.save(pitseat_path(facing, cw, ccw, back=back), pitseat_path(facing, cw, ccw, mask=True, back=back))
-    else:
-        cv.save(sect_path(facing, cw, ccw, back=back), sect_path(facing, cw, ccw, mask=True, back=back))
+def draw_sectional(facing, cw, ccw, back=False):
+    cv = build_sectional(facing, cw, ccw, back)
+    cv.save(sect_path(facing, cw, ccw, back=back), sect_path(facing, cw, ccw, mask=True, back=back))
 
 
-def build_sectional(facing, cw, ccw, back=False, pit=False):
+def build_sectional(facing, cw, ccw, back=False):
     """One seat of the sectional, drawn so the backrest FLOWS.
 
     The back and arms are bands of constant width along the seat's outer edges,
@@ -196,9 +192,8 @@ def build_sectional(facing, cw, ccw, back=False, pit=False):
     # Plinth. It stops short of an open screen-bottom edge so the feet show.
     south_open = "south" in open_sides
     plinth = (0, 0, 1, 0.93 if south_open else 1.0)
-    if not pit:                              # a pit seat is built in: no plinth, no feet
-        cv.slab(plinth, H_PLINTH, face=WALL, wall=WALL_DARK, joined=runs_on(plinth))
-    if south_open and not pit:
+    cv.slab(plinth, H_PLINTH, face=WALL, wall=WALL_DARK, joined=runs_on(plinth))
+    if south_open:
         if "west" in open_sides:
             cv.rect((0.05, 0.90, 0.15, 1.0), FOOT, tint=False)
         if "east" in open_sides:
@@ -292,7 +287,7 @@ def build_sectional(facing, cw, ccw, back=False, pit=False):
     # Height, the way vanilla's couch shows it: where a back or an arm runs along
     # the screen-bottom edge, its face towards the camera is a darker strip under
     # its top. A back is taller than an arm, so its strip is deeper.
-    if "south" in open_sides and not pit:
+    if "south" in open_sides:
         for r, outer, h in bands:
             if outer != "south":
                 continue
@@ -322,28 +317,6 @@ def build_sectional(facing, cw, ccw, back=False, pit=False):
         bx = x + (0.17 if x == 0 else -0.17)
         by = y + (0.17 if y == 0 else -0.17)
         cv.ellipse((bx - 0.018, by - 0.018, bx + 0.018, by + 0.018), SEAM)
-    if pit:
-        # Built into a pit: the room's floor rim runs along the seat's outer edges
-        # (its back, and any open end), above the cushions - which is what makes
-        # the seat read as sitting below floor level.
-        from draw_pit import LIP, LIP_EDGE, LIPW
-        rims = []
-        if back == "":
-            rims.append(OPP[facing])
-        for state, side in ((cw, CW[facing]), (ccw, CCW[facing])):
-            if state in ("a", "c"):
-                rims.append(side)
-        for side in rims:
-            r = {"north": (0, 0, 1, LIPW), "south": (0, 1 - LIPW, 1, 1),
-                 "west": (0, 0, LIPW, 1), "east": (1 - LIPW, 0, 1, 1)}[side]
-            edge = {"north": (0, LIPW, 1, LIPW + 0.01), "south": (0, 1 - LIPW - 0.01, 1, 1 - LIPW),
-                    "west": (LIPW, 0, LIPW + 0.01, 1), "east": (1 - LIPW - 0.01, 0, 1 - LIPW, 1)}[side]
-            cv.rect(r, LIP, tint=False)
-        # The drop: a dark edge where the rim falls away, and the soft shadow it
-        # casts onto the seat below. The rim itself is the room floor, so it gets
-        # no outline - the outline would fence the pit off like a raised object.
-        from draw_pit import drop_edge
-        drop_edge(cv, rims)
     # An L's inside corner: a corner seat whose other side carries on as a run.
     # The run's front and the perpendicular seat's front both end at this cell's
     # corner. Cut this seat back to where those two fronts cross, and outline it
@@ -351,7 +324,7 @@ def build_sectional(facing, cw, ccw, back=False, pit=False):
     context, diagonals = {}, set()
     for state, other, side in ((cw, ccw, CCW[facing]), (ccw, cw, CW[facing])):
         if state == "c" and other == "j":
-            run, across = run_alpha(facing, pit), run_alpha(side, pit)   # beyond `side`; in front
+            run, across = run_alpha(facing), run_alpha(side)   # beyond `side`; in front
             context = {side: run, facing: across}
             spans = {facing: open_front(run, facing), side: open_front(across, side)}
             xs = spans["east"] if "east" in spans else spans["west"]
@@ -361,7 +334,7 @@ def build_sectional(facing, cw, ccw, back=False, pit=False):
                 cv.d.rectangle(box, fill=(0, 0, 0, 0))
                 cv.md.rectangle(box, fill=(0, 0, 0))
             diagonals.add(("south" if "south" in spans else "north", "east" if "east" in spans else "west"))
-    cv.silhouette(open_sides - set(rims) if pit else open_sides, context=context, empty_diagonals=diagonals)
+    cv.silhouette(open_sides, context=context, empty_diagonals=diagonals)
     return cv
 
 
@@ -677,17 +650,6 @@ def art3d_targets():
     from draw_modular import rug_variants as _rv
     for i, c in _rv():
         yield f"Rug_{i}_{c}", f"{ROOT}/Rug/Slopkea_Rug_{i}_{c}", None         # all stuff: Cutout, no mask
-    PIT = f"{ROOT}/Pit"                     # the 3D lounge pit (0.9.42), placed over draw_pit's 2D one
-    for f in FACINGS:
-        for cw in "ajc":
-            for ccw in "ajc":
-                for back in ("", "b", "p"):
-                    v = f"{f}_{cw}{ccw}{back}"
-                    yield f"PitSeat_{v}", f"{PIT}/Slopkea_PitSeat_{v}", f"{PIT}/Slopkea_PitSeat_{v}_m"
-        yield f"PitSeat_{f}_aa", f"{PIT}/Slopkea_PitSeat_{f}", f"{PIT}/Slopkea_PitSeat_{f}m"
-    from draw_modular import rug_variants
-    for i, c in rug_variants():
-        yield f"Pit_{i}_{c}", f"{PIT}/Slopkea_Pit_{i}_{c}", f"{PIT}/Slopkea_Pit_{i}_{c}_m"
     from slopkea_units import corner_variants, variant_name
     for i, c in [(i, 0) for i in range(16)] + list(corner_variants()):
         v = variant_name(i, c)

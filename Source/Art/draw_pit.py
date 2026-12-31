@@ -1,38 +1,419 @@
-"""SÄNKA conversation pit: the sunken floor and the built-in pit seats.
+"""SÄNKA conversation pit, drawn in 2D from measurements of the owner's reference picture.
 
-The floor joins like the rug - `Slopkea_Pit_<sides>_<corners>` - and is drawn as
-carpet a step below the room: round the outside of the shape run the pit's lip and
-its step-down walls, with the shadow they cast onto the carpet. The far (north)
-wall shows its whole face, the side walls a sliver, and the near (south) wall only
-its lip, as you'd see them looking down into a pit. The lip and walls are plaster
-(untinted); the carpet takes the stuff.
+Everything is measured in reference pixels, U = 138 to a cell. Two layers:
 
-The seats are the sectional drawn built in (no plinth or feet), under their own
-names, `Slopkea_PitSeat_<facing>_<cw><ccw>[b|p]`.
+* The wood and carpet, `Slopkea_PitF_*` (floor cells) and `Slopkea_PitB_*` (the frame and platform round a seat),
+  are quarter cells: each quarter depends only on the two sides it touches, so a few dozen pieces make any shape.
+  Name: <NW|NE|SE|SW>_<state of the N or S side><state of the E or W side>, or <quarter>_d<the same two states of the
+  neighbours> where both sides join but the cell diagonally between them turns a corner.
+    floor states  J joined   L a seat's wooden ledge   T thin frame   S two steps down
+    seat states   O open (raised frame, outlined)   J another seat   F pit floor
+* The cushions, `Slopkea_PitSeat_<facing>_<cw><ccw>[b|p]`, one cell each, standing on that wood. They take the stuff;
+  the wood never does; the carpet takes the floor's.
+
+ConversationPit.cs picks the pieces; pit_layout.py picks them the same way to draw whole pits.
+Needs Pillow, numpy and scipy.   python3 Source/Art/draw_pit.py   (from the repo root)
 """
+import glob
 import os
-import shutil
 
-from PIL import Image, ImageChops, ImageDraw, ImageFilter
+import numpy as np
+from PIL import Image
+from scipy import ndimage as nd
 
-from draw_modular import BITS, CORNERS, SIDES, rug_variants
-from slopkea_draw import C, SEAM, SS, Canvas, px
+PIT_DIR = "Textures/Things/Building/Furniture/Slopkea/Pit"
+CELL, U, SS = 192, 138.0, 3
+K = CELL * SS / U                       # canvas pixels to a reference pixel
+MARGIN, LAP = 48, 2                     # a quarter's overhang outside the cell, its overlap inside (final pixels)
+PAD = MARGIN * SS
+N_ = CELL * SS + 2 * PAD
+Y, X = np.mgrid[0:N_, 0:N_].astype(np.float32)
+X, Y = (X + 0.5 - PAD) / K, (Y + 0.5 - PAD) / K       # reference pixels from the cell's top left corner
 
-ROOT = "Textures/Things/Building/Furniture/Slopkea"
-PIT_DIR = ROOT + "/Pit"
-
-CARPET = (184, 184, 184)
-CARPET_PILE = (170, 170, 170)
-NEAR_LIP = 0.12   # the near (south) rim: its top, seen from above and behind
-LIP, LIP_EDGE = (232, 228, 220), (196, 192, 184)          # untinted plaster
-WALL_TOP, WALL_BOTTOM = (176, 172, 166), (122, 118, 112)  # the step-down face
-FACE = 0.20       # depth of the far wall's face, as seen
-SIDE = 0.07       # the side walls, seen nearly edge-on
-LIPW = 0.085
+WOOD, WOOD_LIT, WOOD_LINE = (150, 104, 62), (170, 126, 82), (92, 59, 31)
+RISER, PLATFORM = (105, 70, 39), (92, 64, 36)
+QUARTERS = {"NW": ("N", "W"), "NE": ("N", "E"), "SE": ("S", "E"), "SW": ("S", "W")}
+OPP = {"N": "S", "S": "N", "E": "W", "W": "E"}
 
 
-def pit_path(i, c, mask=False):
-    return f"{PIT_DIR}/Slopkea_Pit_{i}_{c}{'_m' if mask else ''}.png"
+def _noise(seed, sx, sy):
+    """Noise that repeats every cell, so pieces meet without a seam."""
+    n = CELL * SS
+    a = np.random.default_rng(seed).standard_normal((n, n))
+    a = nd.gaussian_filter(a, (sy, sx), mode="wrap")
+    a = np.clip(a / a.std(), -2.5, 2.5)
+    return np.pad(a, PAD, mode="wrap").astype(np.float32)
+
+
+GRAIN_H = _noise(1, 90, 3.2) * 0.6 + _noise(2, 160, 14) * 0.6
+GRAIN_V = _noise(3, 3.2, 90) * 0.6 + _noise(4, 14, 160) * 0.6
+PILE = _noise(5, 2.2, 2.2) * 0.7 + _noise(6, 6, 6) * 0.5
+
+
+def smooth(a, b, v):
+    t = np.clip((v - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def outside(m):
+    """Distance outside a mask, in reference pixels."""
+    return nd.distance_transform_edt(~m) / K if m.any() else np.full(m.shape, 1e3)
+
+
+def inside(m):
+    return nd.distance_transform_edt(m) / K
+
+
+def strip(side, depth, start=-1e3):
+    """Along `side`, from `start` (negative: outside the cell) in to `depth`."""
+    d = {"N": Y, "S": U - Y, "W": X, "E": U - X}[side]
+    return (d >= start) & (d < depth)
+
+
+class Sheet:
+    def __init__(self):
+        self.rgb = np.zeros((N_, N_, 3), np.float32)
+        self.a = np.zeros((N_, N_), bool)
+        self.m = np.zeros((N_, N_), np.float32)     # 1 where the stuff's colour shows
+
+    def fill(self, mask, colour, tint=False, f=None):
+        c = np.asarray(colour, np.float32)
+        self.rgb[mask] = c if f is None else c * f[mask][:, None]
+        self.a |= mask
+        self.m[mask] = 1.0 if tint else 0.0
+
+    def shade(self, mask, f):
+        self.rgb[mask] *= f
+
+    def wood(self, mask, vertical, colour=WOOD):
+        g = np.where(vertical, GRAIN_V, GRAIN_H)
+        self.fill(mask, colour, f=1 + 0.035 * g)
+
+    def image(self, clip, box, mask=False):
+        """The canvas inside `clip`, cut to `box` (final pixels from the cell's corner), scaled down."""
+        a = (self.a & clip).astype(np.float32)
+        x0, y0, x1, y1 = [(v * SS + PAD) for v in box]
+        w, h = (x1 - x0) // SS, (y1 - y0) // SS
+        cut = lambda v: v[y0:y1, x0:x1].reshape(h, SS, w, SS, *v.shape[2:]).mean((1, 3))
+        al = cut(a)
+        src = np.repeat(self.m[..., None] * 255, 3, 2) if mask else self.rgb
+        rgb = cut(src * a[..., None]) / np.maximum(al, 1e-4)[..., None]
+        # Colour runs on under the transparent edge, so filtering never picks up black.
+        if (al == 0).any() and (al > 0).any():
+            i = nd.distance_transform_edt(al == 0, return_distances=False, return_indices=True)
+            rgb = rgb[i[0], i[1]]
+        if mask:
+            return Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB")
+        return Image.fromarray(np.dstack([np.clip(rgb, 0, 255), al * 255]).astype(np.uint8), "RGBA")
+
+
+# ------------------------------------------------------------------ the floor
+
+# Low to high: how far in from the side each level's top reaches, and the face it shows to the south.
+LEVELS = (
+    ("tread", {"S": {"N": 57, "E": 57, "S": 55, "W": 57}}, 11),
+    ("ledge", {"L": {"N": 24, "E": 29, "S": 9, "W": 29}}, 14),
+    ("outer", {"T": {s: 16 for s in "NESW"}, "S": {"N": 26, "E": 29, "S": 28, "W": 29}}, 13),
+)
+
+
+def floor(ns, ew, sn, se, diagonal):
+    sh = Sheet()
+    everywhere = np.ones((N_, N_), bool)
+    sh.fill(everywhere, (232, 232, 232), tint=True, f=1 + 0.028 * PILE)
+    for name, depths, face in LEVELS:
+        dn, de = depths.get(sn, {}).get(ns, 0), depths.get(se, {}).get(ew, 0)
+        a, b = strip(ns, dn), strip(ew, de)
+        if diagonal:
+            m = a & b if dn and de else np.zeros_like(a)
+        else:
+            m = (a if dn else np.zeros_like(a)) | (b if de else np.zeros_like(a))
+        if not m.any():
+            continue
+        # Its shadow on whatever is below, its face towards us, and a dark line where it ends.
+        px_ = lambda v: int(round(v * K))
+        down = m.copy()
+        for k in range(1, px_(face) + 1):
+            down[k:] |= m[:-k]
+        d = outside(down)
+        lit_from = nd.shift(down, (px_(2), 0), order=0)
+        sh.shade((outside(lit_from) < 10) & ~m, 0.80)
+        sh.fill((d < 2.8) & ~m, WOOD_LINE)
+        sh.fill(down & ~m, RISER, f=1 + 0.05 * GRAIN_H)
+        # Mitred corners: each plank's grain follows its own side.
+        dist_ns, dist_ew = (Y if ns == "N" else U - Y), (X if ew == "W" else U - X)
+        if diagonal:
+            vertical = dist_ew / max(de, 1) >= dist_ns / max(dn, 1) if dn and de else np.zeros_like(m)
+        elif dn and de:
+            vertical = dist_ew * dn < dist_ns * de
+        else:
+            vertical = np.full(m.shape, bool(de))
+        sh.wood(m, vertical)
+        edge = inside(m)
+        sh.fill(m & (edge < 2.4), WOOD_LIT)
+        if name == "ledge":                                   # the cushions' shadow
+            near = np.minimum(dist_ns if dn else 1e3, dist_ew if de else 1e3) if not diagonal else np.maximum(dist_ns, dist_ew)
+            sh.shade(m & (near < 6), 0.82)
+        if name == "outer":                                   # the pit's edge: a thin line, no black
+            near = np.minimum(dist_ns if dn else 1e3, dist_ew if de else 1e3) if not diagonal else np.maximum(dist_ns, dist_ew)
+            sh.fill(m & (near < 2.6), WOOD_LINE)
+    return sh
+
+
+# ------------------------------------------------------------------ the frame and platform round a seat
+
+FRAME = {"N": 13, "E": 15, "S": 21, "W": 15}   # how far in the raised frame's top reaches
+FACE = 17                                       # its south face
+RING = 6.5
+
+
+def base(ns, ew, sn, se, diagonal):
+    sh = Sheet()
+    cell = np.ones((N_, N_), bool)
+    if sn == "O":
+        cell &= strip(ns, 1e3, 0)
+    if se == "O":
+        cell &= strip(ew, 1e3, 0)
+    top = np.zeros((N_, N_), bool)
+    if diagonal:
+        top = strip(ns, FRAME[ns]) & strip(ew, FRAME[ew])
+    lo_n = {"N": -1.5, "S": 3}[ns]
+    if sn == "O":
+        top |= strip(ns, FRAME[ns], lo_n)
+        if se == "O":
+            top &= strip(ew, 1e3, -1.5)
+        if se == "F":                                         # the frame stops where the pit's floor begins
+            top &= strip(ew, 1e3, RING)
+    if se == "O":
+        v = strip(ew, FRAME[ew], -1.5)
+        if sn == "O":
+            v &= strip(ns, 1e3, lo_n)
+        if sn == "F":
+            v &= strip(ns, 1e3, RING if ns == "N" else RING + FACE + 6)
+        top |= v
+    face = np.zeros_like(top)
+    if ns == "S" and (sn == "O" or (se == "O" and sn == "F")):
+        n = int(FACE * K)
+        for k in range(1, n + 1):
+            face[k:] |= top[:-k]
+        face &= ~top
+        face &= Y > (U - 40)
+        if sn == "O":
+            face &= Y > U - 3.5
+    sh.fill(cell, PLATFORM, f=1 + 0.05 * GRAIN_H)
+    solid = top | face
+    # Black round everything raised that faces outwards, not along its cushions.
+    ring = (outside(solid) < RING) & ~solid
+    keep = np.zeros_like(ring)
+    if sn == "O":
+        keep |= strip(ns, 0 if ns == "N" else 3.5) & ~strip(ns, -1e3)
+    if se == "O":
+        keep |= strip(ew, 0)
+    if sn == "F" and se == "O":
+        keep |= strip(ns, RING + 0.5) & strip(ew, FRAME[ew] + RING)
+    if se == "F" and sn == "O":
+        keep |= strip(ew, RING + 0.5) & strip(ns, FRAME[ns] + RING)
+    sh.fill(ring & keep, (0, 0, 0))
+    sh.fill(face, RISER, f=1 + 0.05 * GRAIN_V)
+    dist_ns, dist_ew = (Y if ns == "N" else U - Y), (X if ew == "W" else U - X)
+    vertical = np.full(top.shape, se == "O")
+    if sn == "O" and se == "O":
+        vertical = dist_ew * FRAME[ns] < dist_ns * FRAME[ew]
+    sh.wood(top, vertical)
+    if face.any():
+        sh.fill(top & nd.shift(face, (-int(2.4 * K), 0), order=0), WOOD_LIT)
+    return sh
+
+
+# ------------------------------------------------------------------ the cushions
+
+LIT, DARK, SEAM, EDGE = 1.0, 0.77, 0.60, 0.42
+BACK = {"N": 43, "E": 38, "S": 27, "W": 38}         # how much of each back shows
+INSET = {"N": 17, "E": 18, "S": 24, "W": 18}        # cushions start inside the frame
+FRONT = {"N": 2.5, "E": 4, "S": 2.5, "W": 4}
+ARM = 17
+SIDES = {"north": "N", "east": "E", "south": "S", "west": "W"}
+CW = {"N": "E", "E": "S", "S": "W", "W": "N"}
+
+
+def rounded(x0, y0, x1, y1, r):
+    """r: radii for the NW, NE, SE, SW corners."""
+    m = (X >= x0) & (X < x1) & (Y >= y0) & (Y < y1)
+    for (cx, cy, sx, sy), q in zip(((x0, y0, 1, 1), (x1, y0, -1, 1), (x1, y1, -1, -1), (x0, y1, 1, -1)), r):
+        ox, oy = cx + sx * q, cy + sy * q
+        m &= ~(((X - ox) * sx < 0) & ((Y - oy) * sy < 0) & (np.hypot(X - ox, Y - oy) > q))
+    return m
+
+
+def cushions(facing, cw, ccw, back):
+    f = SIDES[facing]
+    states = {CW[f]: cw, OPP[CW[f]]: ccw}
+    backs = ([] if back == "p" else [OPP[f]]) + [s for s, v in states.items() if v == "c"]
+    arms = [s for s, v in states.items() if v == "a"]
+    if back == "p" and "c" in (cw, ccw):
+        backs = []
+    joined = [s for s, v in states.items() if v == "j"]
+    # In a corner the seat in front carries on from this one.
+    if any(v == "c" for v in states.values()):
+        joined.append(f)
+    front = [f] if f not in joined else []
+    ins = {}
+    for s in "NESW":
+        ins[s] = 0.0 if s in joined else FRONT[s] if s in front else INSET[s]
+    x0, y0, x1, y1 = ins["W"], ins["N"], U - ins["E"], U - ins["S"]
+    rad = [17 if a in backs and b in backs else 11 for a, b in (("N", "W"), ("N", "E"), ("S", "E"), ("S", "W"))]
+    body = rounded(x0, y0, x1, y1, rad)
+    v = np.full((N_, N_), LIT, np.float32)
+    to = {"N": Y - y0, "S": y1 - Y, "W": X - x0, "E": x1 - X}
+    if front:
+        if f == "S":
+            v *= 1 - (1 - DARK) * smooth(19, 13, to["S"])
+        elif f in "EW":
+            v *= 1 - (1 - DARK) * smooth(17, 9, to[f])
+        else:
+            v *= 1 + 0.03 * smooth(12, 4, to["N"])
+    # Backs: lit along the top, darker down the side that faces the sitter. An L where two meet.
+    bm = np.zeros_like(body)
+    for s in backs:                                            # each back is a cushion of its own, round at its ends
+        r = [x0, y0, x1, y1]
+        r[{"N": 3, "S": 1, "W": 2, "E": 0}[s]] = {"N": y0, "S": y1, "W": x0, "E": x1}[s] + BACK[s] * (1 if s in "NW" else -1)
+        ends = [o for o in joined if o not in backs and o not in (s, OPP[s])]
+        q = [10 if {a, b} & set(ends) and OPP[s] in (a, b) else 0
+             for a, b in (("N", "W"), ("N", "E"), ("S", "E"), ("S", "W"))]
+        bm |= rounded(*r, q)
+    if len(backs) > 1:                                         # the fold is soft
+        bm = nd.gaussian_filter(bm.astype(np.float32), 5 * K) > 0.5
+        for s in backs:
+            bm |= to[s] < BACK[s] * 0.6
+        # Where the seats of both runs meet, the corner cushion rolls over.
+        ex, ey = (x1 if "W" in backs else x0), (y1 if "N" in backs else y0)
+        if len(backs) == 2 and len(joined) == 2:
+            v *= 1 - (1 - DARK) * 0.9 * smooth(24, 13, np.hypot(X - ex, Y - ey))
+    bm &= body
+    out_b = outside(bm)
+    if backs:
+        v *= 1 - 0.17 * smooth(13, 0, out_b) * ~bm
+        t = {s: to[s] / BACK[s] for s in backs}
+        near = np.min(np.stack([t[s] for s in backs]), 0)
+        bv = LIT - (LIT - DARK) * smooth(0.42, 0.62, near)
+        if "S" in backs:
+            low = LIT - (LIT - DARK) * smooth(0.60, 0.30, t["S"])
+            bv = np.where(t["S"] <= near + 1e-6, low, bv)
+        v = np.where(bm, bv, v)
+    lines = np.zeros_like(body)
+    lines |= bm & (inside(bm) < 1.0) & (inside(body) > 1.6)
+    lines |= ~bm & (out_b < 1.6) & bool(backs)
+    # Arms: a roll at each open end, over the back's lower half (behind it when the back is nearest us).
+    am = np.zeros_like(body)
+    for s in arms:
+        r = {"N": [x0, y0, x1, y0 + ARM], "S": [x0, y1 - ARM, x1, y1], "W": [x0, y0, x0 + ARM, y1], "E": [x1 - ARM, y0, x1, y1]}[s]
+        for b in backs:
+            if b != OPP[s] and b in "NEW":
+                cut = BACK[b] * (0.62 if b == "N" else 0.86)
+                if b == "N": r[1] = y0 + cut
+                if b == "W": r[0] = x0 + cut
+                if b == "E": r[2] = x1 - cut
+        roll = rounded(*r, [8] * 4) & body
+        if "S" in backs:
+            roll &= ~bm
+        roll_t = to[s] / ARM
+        rv = 1.05 - 0.22 * smooth(0.45, 1.0, roll_t)
+        if s != "S" and f == "S":
+            rv = rv * (1 - 0.18 * smooth(17, 9, to["S"]))
+        v = np.where(roll, rv, v)
+        lines &= ~roll
+        lines |= roll & (inside(roll) < 1.0) & (inside(body) > 1.6)
+        lines |= ~roll & ~(bm if "S" in backs else np.zeros_like(bm)) & (outside(roll) < 1.6) & body
+        am |= roll
+    # Buttons: four in the seat, each pulling the cloth into a little cross; a row of studs along each back.
+    sx0 = x0 + (BACK["W"] if "W" in backs else ARM if "W" in arms else 0)
+    sx1 = x1 - (BACK["E"] if "E" in backs else ARM if "E" in arms else 0)
+    sy0 = y0 + (BACK["N"] if "N" in backs else ARM if "N" in arms else 0)
+    sy1 = y1 - (BACK["S"] if "S" in backs else ARM if "S" in arms else 0)
+    if front and f == "S": sy1 -= 14
+    if front and f == "E": sx1 -= 12
+    if front and f == "W": sx0 += 12
+    for fx in (0.27, 0.73):
+        for fy in (0.27, 0.73):
+            cx, cy = sx0 + (sx1 - sx0) * fx, sy0 + (sy1 - sy0) * fy
+            dx, dy = X - cx, Y - cy
+            d = np.hypot(dx, dy)
+            crease = (np.minimum(abs(dx * 0.7 - dy), abs(dx * 0.7 + dy)) < 1.7 * np.clip(1 - d / 13, 0, 1)) & (d < 13)
+            here = v[int((cy * K) + PAD), int((cx * K) + PAD)]
+            v[crease] = here * 0.80
+            v[d < 4.3] = here * 0.60
+            v[d < 2.3] = here * 0.90
+    corner = len(backs) > 1
+    for s in backs:
+        along0, along1 = (x0, x1) if s in "NS" else (y0, y1)
+        for b in backs:
+            if b == s: continue
+            if b in "WN": along0 += BACK[b]
+            else: along1 -= BACK[b]
+        for a in arms:
+            if a in "WN" and s != "S": along0 += ARM * 0.6
+            elif a in "ES" and s != "S": along1 -= ARM * 0.6
+        dist = {"N": 0.68, "S": 0.40, "E": 0.44, "W": 0.44}[s] * BACK[s]
+        for k in ((0.27, 0.77) if corner else (0.18, 0.5, 0.82)):
+            p = along0 + (along1 - along0) * k
+            cx, cy = {"N": (p, y0 + dist), "S": (p, y1 - dist), "W": (x0 + dist, p), "E": (x1 - dist, p)}[s]
+            dot = np.hypot(X - cx, Y - cy)
+            v[dot < 3.0] = np.minimum(v[dot < 3.0], 0.60)
+    v[lines & body] = SEAM
+    # Dark all round, thinner and softer where the next cushion joins.
+    e = inside(body)
+    rim = body & (e < 3.4)
+    soft = np.zeros_like(rim)
+    for s in joined:
+        soft |= (to[s] < 1.9)
+    hard = np.zeros_like(rim)
+    for s in "NESW":
+        if s not in joined:
+            hard |= to[s] < 9.5
+    v[rim & hard] = EDGE
+    v[body & soft & ~(rim & hard)] = SEAM
+    sh = Sheet()
+    sh.fill(body, (240, 240, 240), tint=True, f=v)
+    return sh
+
+
+# ------------------------------------------------------------------ names and files
+
+def quarter_box(q):
+    x0, x1 = (-MARGIN, CELL // 2 + LAP) if "W" in q else (CELL // 2 - LAP, CELL + MARGIN)
+    y0, y1 = (-MARGIN, CELL // 2 + LAP) if "N" in q else (CELL // 2 - LAP, CELL + MARGIN)
+    return x0, y0, x1, y1
+
+
+def quarter_clip(q, open_ns, open_ew):
+    """A quarter overhangs its cell only at the pit's own edge."""
+    ns, ew = QUARTERS[q]
+    lap = LAP * U / CELL
+    c = np.ones((N_, N_), bool)
+    if not open_ns: c &= strip(ns, 1e3, -lap)
+    if not open_ew: c &= strip(ew, 1e3, -lap)
+    return c
+
+
+def floor_pieces():
+    for q, (ns, ew) in QUARTERS.items():
+        for a in "JLTS":
+            for b in "JLTS":
+                yield q, a, b, False
+        for a, b in ["TT", "TS", "ST", "SS", "LL"]:
+            yield q, a, b, True
+
+
+def base_pieces():
+    for q in QUARTERS:
+        for a in "OJF":
+            for b in "OJF":
+                yield q, a, b, False
+        yield q, "O", "O", True
+
+
+def piece_name(kind, q, a, b, diagonal):
+    return f"Slopkea_Pit{kind}_{q}_{'d' if diagonal else ''}{a}{b}"
 
 
 def pitseat_path(facing, cw, ccw, mask=False, back=False):
@@ -40,400 +421,63 @@ def pitseat_path(facing, cw, ccw, mask=False, back=False):
     return f"{PIT_DIR}/Slopkea_PitSeat_{facing}_{cw}{ccw}{suffix}{'_m' if mask else ''}.png"
 
 
-DROP = (54, 50, 46)
-
-
-def drop_edge(cv, sides, inset=None):
-    """Where the room floor (the rim) falls away into the pit, on `sides`: a dark
-    edge line at the rim's inner edge and a soft shadow just below it."""
-    inset = LIPW if inset is None else inset
-    sh = Image.new("L", (C, C), 0)
-    sd = ImageDraw.Draw(sh)
-    for side in sides:
-        a = inset if not isinstance(inset, dict) else inset[side]
-        box = {"north": (0, a, 1, a + 0.07), "south": (0, 1 - a - 0.07, 1, 1 - a),
-               "west": (a, 0, a + 0.07, 1), "east": (1 - a - 0.07, 0, 1 - a, 1)}[side]
-        sd.rectangle([px(box[0]), px(box[1]), px(box[2]), px(box[3])], fill=170)
-    sh = sh.filter(ImageFilter.GaussianBlur(int(0.025 * C)))
-    sh = ImageChops.multiply(sh, cv.img.getchannel("A"))
-    layer = Image.new("RGBA", (C, C), (0, 0, 0, 0))
-    layer.paste(Image.new("RGBA", (C, C), (0, 0, 0, 255)), (0, 0), sh.point(lambda v: int(v * 0.55)))
-    cv.img.alpha_composite(layer)
-    cv.d = ImageDraw.Draw(cv.img)
-    for side in sides:
-        a = inset if not isinstance(inset, dict) else inset[side]
-        line = {"north": (0, a, 1, a + 0.014), "south": (0, 1 - a - 0.014, 1, 1 - a),
-                "west": (a, 0, a + 0.014, 1), "east": (1 - a - 0.014, 0, 1 - a, 1)}[side]
-        cv.rect(line, DROP, tint=False)
-
-
-def wall_face(cv, r, vertical):
-    """A step-down wall face, lit at its top edge and darkening into the pit."""
-    x0, y0, x1, y1 = r
-    n = max(1, px(y1 - y0) if not vertical else px(x1 - x0))
-    for k in range(n):
-        f = k / n
-        col = tuple(int(a + (b - a) * f) for a, b in zip(WALL_TOP, WALL_BOTTOM))
-        if vertical:       # side walls: lit at the rim (outer edge), dark at the floor
-            x = px(x0) + k if vertical == "west" else px(x1) - 1 - k
-            cv.d.line([(x, px(y0)), (x, px(y1) - 1)], fill=col)
-        else:
-            cv.d.line([(px(x0), px(y0) + k), (px(x1) - 1, px(y0) + k)], fill=col)
-    cv.md.rectangle([px(x0), px(y0), px(x1) - 1, px(y1) - 1], fill=(0, 0, 0))
-
-
-def draw_pit(i, c):
-    joined = {s for s, b in BITS.items() if i & b}
-    open_sides = set(SIDES) - joined
-    cv = Canvas()
-    cv.rect((0, 0, 1, 1), CARPET)
-    for k in range(6):                                   # carpet pile: faint rows
-        y = (k + 0.5) / 6
-        cv.rect((0, y - 0.003, 1, y + 0.003), CARPET_PILE)
-
-    # Where the walls stand, in this cell.
-    n, s_, w, e = ("north" in open_sides, "south" in open_sides, "west" in open_sides, "east" in open_sides)
-    top = LIPW + FACE if n else 0.0
-    # Shadow cast down onto the carpet by the far wall and the side walls.
-    sh = Image.new("L", (C, C), 0)
-    sd = ImageDraw.Draw(sh)
-    if n:
-        sd.rectangle([0, px(top), C, px(top + 0.10)], fill=150)
-    if w:
-        sd.rectangle([px(SIDE + LIPW), 0, px(SIDE + LIPW + 0.07), C], fill=110)
-    if e:
-        sd.rectangle([px(1 - SIDE - LIPW - 0.05), 0, px(1 - SIDE - LIPW), C], fill=70)
-    if s_:
-        # Looking down past the near rim, the floor just behind it is in its lee.
-        sd.rectangle([0, px(1 - NEAR_LIP - 0.09), C, px(1 - NEAR_LIP)], fill=120)
-    # A hollow: the carpet darkens a little towards every wall. (Combined with
-    # the wall shadows, not painted over them.)
-    hollow = Image.new("L", (C, C), 0)
-    hd = ImageDraw.Draw(hollow)
-    for side, box in (("north", [0, 0, C, px(0.35)]), ("south", [0, px(0.65), C, C]),
-                      ("west", [0, 0, px(0.3), C]), ("east", [px(0.7), 0, C, C])):
-        if side in open_sides:
-            hd.rectangle(box, fill=45)
-    sh = ImageChops.lighter(sh, hollow)
-    sh = sh.filter(ImageFilter.GaussianBlur(int(0.04 * C)))
-    sh = Image.composite(sh, Image.new("L", (C, C), 0), cv.img.getchannel("A"))
-    dark = Image.new("RGBA", (C, C), (0, 0, 0, 255))
-    layer = Image.new("RGBA", (C, C), (0, 0, 0, 0))
-    layer.paste(dark, (0, 0), sh.point(lambda v: int(v * 0.6)))
-    cv.img.alpha_composite(layer)
-
-    if w:
-        wall_face(cv, (LIPW, 0, LIPW + SIDE, 1), "west")
-    if e:
-        wall_face(cv, (1 - LIPW - SIDE, 0, 1 - LIPW, 1), "east")
-    if n:
-        wall_face(cv, (0, LIPW, 1, LIPW + FACE), None)
-    # Inside corners: the room floor pokes into the pit, so its walls turn there.
-    for name, (s1, s2, bit) in CORNERS.items():
-        if not c & bit:
-            continue
-        right = "east" in (s1, s2)
-        if "north" in (s1, s2):          # the far wall's face runs on round the corner
-            x0 = 1 - LIPW - SIDE if right else 0
-            wall_face(cv, (x0, 0, x0 + LIPW + SIDE, LIPW + FACE), None)
-            cv.rect((x0, 0, x0 + LIPW + SIDE, LIPW), LIP, tint=False)
-        else:                            # near corner: just the lip turns
-            x0 = 1 - LIPW - SIDE if right else 0
-            cv.rect((x0, 1 - LIPW, x0 + LIPW + SIDE, 1), LIP, tint=False)
-            wall_face(cv, (x0, 0.8, x0 + LIPW + SIDE, 1 - LIPW), "east" if right else "west")
-    # The lip: the room floor's edge, all round the outside of the shape.
-    for side, r in (("north", (0, 0, 1, LIPW)), ("south", (0, 1 - LIPW, 1, 1)),
-                    ("west", (0, 0, LIPW, 1)), ("east", (1 - LIPW, 0, 1, 1))):
-        if side in open_sides:
-            cv.rect(r, LIP, tint=False)
-    if s_:
-        cv.rect((0, 1 - NEAR_LIP, 1, 1), LIP, tint=False)                      # the near rim's top
-    # The drop-off line where the rim falls away, on each open side. The rim is
-    # the room floor, so there is no outline round the outside of the pit.
-    drop_edge(cv, open_sides, {"north": LIPW, "west": LIPW, "east": LIPW, "south": NEAR_LIP})
-    cv.silhouette(set(), ring=4 * SS)
-    cv.save(pit_path(i, c), pit_path(i, c, True))
-
-
-# --- The lounge pit: wood frame, step and carpet; chunky tufted seats ----------------
-#
-# Drawn like a hand-painted RimWorld sprite rather than rendered: a light wood frame
-# round the outside of the pit (outlined in black, as the edge of the room floor), a
-# darker wood step down inside it, and a soft carpet with an inset border. The seats
-# are separate chunky cushions - one per seat, a back cushion over a tufted seat,
-# rolled arms at the ends and an L-shaped back round a corner - on a wood base set
-# against the frame. Wood is a fixed colour; the carpet and cushions take the stuff.
-
-WOOD_LIT, WOOD_TOP, WOOD, WOOD_DARK, WOOD_LINE = (190, 138, 90), (170, 120, 76), (146, 100, 60), (112, 74, 42), (84, 54, 28)
-CARPET2, CARPET2_BORDER = (214, 214, 214), (176, 176, 176)
-CUSH, CUSH_LIT, CUSH_EDGE, CUSH_DEEP = (226, 226, 226), (252, 252, 252), (104, 104, 104), (158, 158, 158)
-FRAME, STEP = 0.12, 0.07
-GAP = 0.012                  # between one seat's cushions and the next seat's
-BASEF = 0.11                 # the wood base showing in front of a seat
-BACKC, ARMC = 0.27, 0.15     # back cushion and rolled arm, across their depth
-
-
-def _band(side, d0, d1):
-    """The band from d0 to d1 in from the `side` edge of the cell, screen fractions."""
-    return {"north": (0, d0, 1, d1), "south": (0, 1 - d1, 1, 1 - d0),
-            "west": (d0, 0, d1, 1), "east": (1 - d1, 0, 1 - d0, 1)}[side]
-
-
-def _grain(cv, r, horizontal, colour=WOOD_LINE):
-    """Faint wood grain along a band, on fixed fractions so it meets across cells."""
-    x0, y0, x1, y1 = r
-    for k, t in enumerate((0.23, 0.51, 0.78)):
-        if horizontal:
-            y = y0 + (y1 - y0) * t
-            cv.rect((x0, y - 0.0025, x1, y + 0.0025), colour, tint=False)
-        else:
-            x = x0 + (x1 - x0) * t
-            cv.rect((x - 0.0025, y0, x + 0.0025, y1), colour, tint=False)
-
-
-def _shade(cv, r, side, depth, strength):
-    """A soft shadow cast onto what lies inside the band edge `side` of r."""
-    sh = Image.new("L", (C, C), 0)
-    x0, y0, x1, y1 = r
-    box = {"north": (x0, y0, x1, y0 + depth), "south": (x0, y1 - depth, x1, y1),
-           "west": (x0, y0, x0 + depth, y1), "east": (x1 - depth, y0, x1, y1)}[side]
-    ImageDraw.Draw(sh).rectangle([px(box[0]), px(box[1]), px(box[2]), px(box[3])], fill=strength)
-    sh = sh.filter(ImageFilter.GaussianBlur(int(0.02 * C)))
-    clip = Image.new("L", (C, C), 0)
-    ImageDraw.Draw(clip).rectangle([px(x0), px(y0), px(x1) - 1, px(y1) - 1], fill=255)
-    sh = ImageChops.multiply(sh, clip)
-    layer = Image.new("RGBA", (C, C), (0, 0, 0, 0))
-    layer.paste(Image.new("RGBA", (C, C), (40, 26, 14, 255)), (0, 0), sh)
-    cv.img.alpha_composite(layer)
-    cv.d = ImageDraw.Draw(cv.img)
-
-
-def _rim(cv, side, notch_ok=True):
-    """The pit's edge on `side`: the light frame (the room floor's edge) and the
-    darker step down. The step facing the camera (the north one) shows its face."""
-    step = STEP + (0.03 if side == "north" else 0.0)
-    r = _band(side, FRAME, FRAME + step)
-    if side == "north":
-        cv.ramp(r, WOOD, WOOD_DARK, tint=False)
-    else:
-        cv.rect(r, WOOD_DARK if side == "south" else WOOD, tint=False)
-    f = _band(side, 0, FRAME)
-    cv.rect(f, WOOD_TOP, tint=False)
-    _grain(cv, f, side in ("north", "south"))
-    cv.rect(_band(side, 0, 0.018), WOOD_LIT, tint=False)                  # the lit outer edge
-    cv.rect(_band(side, FRAME - 0.012, FRAME), WOOD_LINE, tint=False)       # where it drops away
-
-
-def build_pit(i, c):
-    joined = {s for s, b in BITS.items() if i & b}
-    open_sides = set(SIDES) - joined
-    corners = [(s1, s2) for s1, s2, b in CORNERS.values() if c & b]
-    cv = Canvas()
-    cv.rect((0, 0, 1, 1), CARPET2)
-    # A soft pile: fine noise, the same in every cell.
-    noise = Image.effect_noise((C, C), 14).filter(ImageFilter.GaussianBlur(1.2))
-    tex = Image.merge("RGBA", (noise, noise, noise, Image.new("L", (C, C), 26)))
-    cv.img.alpha_composite(tex)
-    cv.d = ImageDraw.Draw(cv.img)
-    inset = FRAME + STEP + 0.035
-    # The carpet's inset border line, along open sides and round inside corners.
-    for s in open_sides:
-        cv.rect(_band(s, inset, inset + 0.014), CARPET2_BORDER)
-    for ns, ew in corners:
-        x = 1 - inset - 0.014 if ew == "east" else inset
-        y = 1 - inset - 0.014 if ns == "south" else inset
-        cv.rect((x, 0 if ns == "north" else y, x + 0.014, y + 0.014 if ns == "north" else 1), CARPET2_BORDER)
-        cv.rect((0 if ew == "west" else x, y, x + 0.014 if ew == "west" else 1, y + 0.014), CARPET2_BORDER)
-    # Shadow from the frame onto the carpet: deepest under the north and west edges.
-    for s, strength in (("north", 150), ("west", 110), ("east", 50), ("south", 40)):
-        if s in open_sides:
-            _shade(cv, (0, 0, 1, 1), s, FRAME + STEP + 0.06 + (0.03 if s == "north" else 0), strength)
-    for s in sorted(open_sides, key=lambda s: s in ("north", "south")):   # N/S over E/W at the corners
-        _rim(cv, s)
-    # Inside corners: the room floor pokes in, so the frame and its step turn here.
-    for ns, ew in corners:
-        x0 = 1 - FRAME if ew == "east" else 0.0
-        y0 = 1 - FRAME if ns == "south" else 0.0
-        sx = (1 - FRAME - STEP, 1 - FRAME) if ew == "east" else (FRAME, FRAME + STEP)
-        sy = (1 - FRAME - STEP, 1 - FRAME) if ns == "south" else (FRAME, FRAME + STEP + 0.03)
-        cv.rect((sx[0], 0 if ns == "north" else sy[0], sx[1], sy[1] if ns == "north" else 1), WOOD, tint=False)
-        cv.rect((0 if ew == "west" else sx[0], sy[0], sx[1] if ew == "west" else 1, sy[1]),
-                WOOD_DARK if ns == "north" else WOOD, tint=False)
-        cv.rect((x0, y0, x0 + FRAME, y0 + FRAME), WOOD_TOP, tint=False)
-    return cv, open_sides, corners
-
-
-_FULL = None
-
-
-def _full_alpha(_i):
-    global _FULL
-    if _FULL is None:
-        _FULL = Image.new("L", (C, C), 255)
-    return _FULL
-
-
-def draw_pit(i, c):
-    from slopkea_units import inside_corner_outline
-    cv, open_sides, corners = build_pit(i, c)
-    context, diagonals = inside_corner_outline(cv, corners, _full_alpha)
-    cv.silhouette(open_sides, corner=0.012, context=context, empty_diagonals=diagonals)
-    cv.save(pit_path(i, c), pit_path(i, c, True))
-
-
-# --- seats ---------------------------------------------------------------------------
-
-def _local_pt(facing, a, f):
-    from slopkea_draw import DIRS, CW as _CW
-    fx, fy = DIRS[facing]
-    cx, cy = DIRS[_CW[facing]]
-    return (0.5 + cx * (a - 0.5) + fx * (0.5 - f), 0.5 + cy * (a - 0.5) + fy * (0.5 - f))
-
-
-def _cushion(cv, shape, buttons=(), light="north"):
-    """Paint a cushion from its shape (an L mask at full size): a soft shadow under
-    it, a dark seam round it, a body that puffs up to the light, and tufting
-    buttons - each a dimple with four little creases."""
-    sh = shape.filter(ImageFilter.GaussianBlur(int(0.015 * C)))
-    sh = ImageChops.offset(sh, int(0.012 * C), int(0.018 * C)).point(lambda v: int(v * 0.45))
-    layer = Image.new("RGBA", (C, C), (0, 0, 0, 0))
-    layer.paste(Image.new("RGBA", (C, C), (30, 20, 10, 255)), (0, 0), sh)
-    cv.img.alpha_composite(layer)
-    edge = int(0.012 * C)
-    inner = shape.filter(ImageFilter.MinFilter(2 * (edge // 2) + 1))
-    cv.img.paste(CUSH_EDGE + (255,), (0, 0), shape)
-    cv.mask.paste((255, 0, 0), (0, 0), shape)
-    # The body: lit along its top and left, deepening to the bottom right.
-    bb = inner.getbbox()
-    if bb:
-        grad = Image.new("RGBA", (C, C), CUSH + (255,))
-        gd = ImageDraw.Draw(grad)
-        x0, y0, x1, y1 = bb
-        n = max(1, y1 - y0)
-        for k in range(n):
-            t = k / n
-            col = tuple(int(CUSH_LIT[j] + (CUSH_DEEP[j] - CUSH_LIT[j]) * (t ** 1.6)) for j in range(3))
-            gd.line([(x0, y0 + k), (x1, y0 + k)], fill=col + (255,))
-        cv.img.paste(grad, (0, 0), inner)
-        # A soft pillow highlight towards the top left.
-        hl = Image.new("L", (C, C), 0)
-        w, h = x1 - x0, y1 - y0
-        ImageDraw.Draw(hl).ellipse([x0 + w * 0.06, y0 + h * 0.06, x0 + w * 0.7, y0 + h * 0.55], fill=70)
-        hl = ImageChops.multiply(hl.filter(ImageFilter.GaussianBlur(int(0.03 * C))), inner)
-        cv.img.paste(CUSH_LIT + (255,), (0, 0), hl)
-        # Puff: shade just inside the seam, so the cushion rounds off at its edges.
-        rim = ImageChops.subtract(inner, inner.filter(ImageFilter.MinFilter(int(0.03 * C) | 1)))
-        rim = rim.filter(ImageFilter.GaussianBlur(int(0.012 * C))).point(lambda v: int(v * 0.55))
-        rim = ImageChops.multiply(rim, inner)
-        cv.img.paste(CUSH_DEEP + (255,), (0, 0), rim)
-    cv.d = ImageDraw.Draw(cv.img)
-    for (x, y) in buttons:
-        r = 0.019
-        for dx, dy in ((-1, -1), (1, -1), (-1, 1), (1, 1)):                   # creases pulled in to the button
-            cv.line([(x + dx * 0.012, y + dy * 0.012), (x + dx * 0.04, y + dy * 0.04)], 0.008, CUSH_DEEP)
-        cv.ellipse((x - r, y - r, x + r, y + r), CUSH_EDGE)
-        cv.ellipse((x - r * 0.5 - 0.004, y - r * 0.5 - 0.004, x + r * 0.5 - 0.004, y + r * 0.5 - 0.004), CUSH_DEEP)
-
-
-def _rrect_mask(r, radius):
-    m = Image.new("L", (C, C), 0)
-    ImageDraw.Draw(m).rounded_rectangle([px(r[0]), px(r[1]), px(r[2]) - 1, px(r[3]) - 1], radius=px(radius), fill=255)
-    return m
-
-
-def build_pitseat(facing, cw, ccw, back):
-    from slopkea_draw import local_rect, CW as _CW, CCW as _CCW, OPP as _OPP
-    if back is True:
-        back = "b"
-    post = back == "p"
-    front_j = "c" in (cw, ccw)
-    rims = ({"back"} if back == "" else set()) | ({"a0"} if ccw in "ac" else set()) | ({"a1"} if cw in "ac" else set())
-    screen = {"back": _OPP[facing], "a0": _CCW[facing], "a1": _CW[facing]}
-    cv = Canvas()
-    cv.rect((0, 0, 1, 1), WOOD, tint=False)                                 # the banquette's base
-    L = lambda a0, a1, f0, f1: local_rect(facing, a0, a1, f0, f1)
-    # The pit's edge behind and beside the seat: the same frame as the floor's.
-    for key in rims:
-        side = screen[key]
-        f = _band(side, 0, FRAME)
-        cv.rect(f, WOOD_TOP, tint=False)
-        _grain(cv, f, side in ("north", "south"))
-        cv.rect(_band(side, 0, 0.018), WOOD_LIT, tint=False)
-        cv.rect(_band(side, FRAME - 0.012, FRAME), WOOD_LINE, tint=False)
-    # The base's front: where it steps down onto the carpet.
-    if not front_j and not post:
-        cv.rect(L(0, 1, 0, BASEF), WOOD, tint=False)
-        cv.rect(L(0, 1, 0, 0.03), WOOD_DARK, tint=False)
-        _grain(cv, L(0, 1, 0.03, BASEF), facing in ("north", "south"))
-    ga0 = FRAME if "a0" in rims else GAP
-    ga1 = 1 - FRAME if "a1" in rims else 1 - GAP
-    fb = 1 - FRAME if back == "" else 1 - GAP
-    ff = GAP if (front_j or post) else BASEF
-    rad = 0.065
-    if post:
-        # Round a post the seat is cushion to every edge, and a round tufted post
-        # stands on the corner the four seats share (a quarter in each).
-        jside = "a1" if cw == "j" else ("a0" if ccw == "j" else None)
-        _cushion(cv, _rrect_mask(L(ga0, ga1, ff, fb), rad),
-                 [_local_pt(facing, a, f) for a in (0.33, 0.67) for f in (0.33, 0.67)])
-        if jside:
-            cx, cy = _local_pt(facing, 1.0 if jside == "a1" else 0.0, 1.0)
-            m = Image.new("L", (C, C), 0)
-            R = 0.40
-            ImageDraw.Draw(m).ellipse([px(cx - R), px(cy - R), px(cx + R), px(cy + R)], fill=255)
-            _cushion(cv, m, [(cx, cy)])
-        return cv, {screen[k] for k in rims}
-    # Arms and the corner wrap, then the back, then the seat.
-    s0, s1 = ga0, ga1
-    pieces = []
-    for key, state in (("a0", ccw), ("a1", cw)):
-        if state == "a":
-            a = (ga0, ga0 + ARMC) if key == "a0" else (ga1 - ARMC, ga1)
-            pieces.append(((a[0] + a[1]) / 2, L(a[0], a[1], ff, fb)))
-            s0, s1 = (a[1] + GAP, s1) if key == "a0" else (s0, a[0] - GAP)
-    back_shape = _rrect_mask(L(ga0 if ccw == "c" else s0, ga1 if cw == "c" else s1, fb - BACKC, fb), rad)
-    for key, state in (("a0", ccw), ("a1", cw)):
-        if state == "c":
-            a = (ga0, ga0 + BACKC) if key == "a0" else (ga1 - BACKC, ga1)
-            back_shape = ImageChops.lighter(back_shape, _rrect_mask(L(a[0], a[1], ff, fb), rad))
-            # Fill the inside corner of the L so it reads as one cushion.
-            corner = L(a[0], a[1], fb - BACKC, fb)
-            ImageDraw.Draw(back_shape).rectangle([px(corner[0]), px(corner[1]), px(corner[2]) - 1, px(corner[3]) - 1], fill=255)
-            s0, s1 = (a[1] + GAP, s1) if key == "a0" else (s0, a[0] - GAP)
-    for ac, r in pieces:                                                    # rolled arms
-        _cushion(cv, _rrect_mask(r, rad), [_local_pt(facing, ac, f) for f in (0.35, 0.7)])
-    bt = [_local_pt(facing, a, fb - BACKC / 2) for a in (0.22, 0.5, 0.78) if s0 + 0.04 < a < s1 - 0.04]
-    for key, state in (("a0", ccw), ("a1", cw)):
-        if state == "c":
-            ac = ga0 + BACKC / 2 if key == "a0" else ga1 - BACKC / 2
-            bt += [_local_pt(facing, ac, f) for f in (0.3, 0.6)]
-    _cushion(cv, back_shape, bt)
-    seat = L(s0, s1, ff, fb - BACKC - GAP)
-    _cushion(cv, _rrect_mask(seat, rad),
-             [_local_pt(facing, a, f) for a in (0.32, 0.68) for f in (ff + 0.22 * (fb - BACKC - ff), ff + 0.66 * (fb - BACKC - ff))
-              if s0 + 0.04 < a < s1 - 0.04])
-    return cv, {screen[k] for k in rims}
-
-
-def draw_pitseat(facing, cw, ccw, back):
-    cv, ring_sides = build_pitseat(facing, cw, ccw, back)
-    cv.silhouette(ring_sides, corner=0.012)
-    cv.save(pitseat_path(facing, cw, ccw, back=back), pitseat_path(facing, cw, ccw, True, back))
-
-
 def draw_all():
-    import draw_sprites as ds
-    shutil.rmtree(PIT_DIR, ignore_errors=True)
-    os.makedirs(PIT_DIR)
-    n = 0
-    for i, c in rug_variants():
-        draw_pit(i, c)
-        n += 1
-    for f in ds.FACINGS:
-        for cw in ds.SIDE_STATES:
-            for ccw in ds.SIDE_STATES:
+    os.makedirs(PIT_DIR, exist_ok=True)
+    for old in glob.glob(PIT_DIR + "/*.png"):
+        os.remove(old)
+    for q, a, b, d in floor_pieces():
+        sh = floor(*QUARTERS[q], a, b, d)
+        edge = lambda s: s in "TS" and not d
+        args = quarter_clip(q, False, False) & np.ones((N_, N_), bool), quarter_box(q)
+        # Floors never overhang: at the pit's edge they stop at the cell.
+        if edge(a): args = (args[0] & strip(QUARTERS[q][0], 1e3, 0), args[1])
+        if edge(b): args = (args[0] & strip(QUARTERS[q][1], 1e3, 0), args[1])
+        n = f"{PIT_DIR}/{piece_name('F', q, a, b, d)}"
+        sh.image(*args).save(n + ".png", optimize=True)
+        sh.image(*args, mask=True).save(n + "_m.png", optimize=True)
+    for q, a, b, d in base_pieces():
+        sh = base(*QUARTERS[q], a, b, d)
+        sh.image(quarter_clip(q, a == "O" and not d, b == "O" and not d), quarter_box(q)).save(
+            f"{PIT_DIR}/{piece_name('B', q, a, b, d)}.png", optimize=True)
+    everything = np.ones((N_, N_), bool)
+    for facing in SIDES:
+        for cw in "ajc":
+            for ccw in "ajc":
                 for back in ("", "b", "p"):
-                    draw_pitseat(f, cw, ccw, back)
-        shutil.copy(pitseat_path(f, "a", "a"), f"{PIT_DIR}/Slopkea_PitSeat_{f}.png")
-        shutil.copy(pitseat_path(f, "a", "a", True), f"{PIT_DIR}/Slopkea_PitSeat_{f}m.png")
-    return n
+                    sh = cushions(facing, cw, ccw, back)
+                    sh.image(everything, (0, 0, CELL, CELL)).save(pitseat_path(facing, cw, ccw, back=back), optimize=True)
+                    sh.image(everything, (0, 0, CELL, CELL), mask=True).save(pitseat_path(facing, cw, ccw, True, back), optimize=True)
+    icons()
+
+
+def icons():
+    """What the menu and the placing ghost show: one whole cell, scaled to fit where it overhangs."""
+    def whole(kind, states):
+        im = Image.new("RGBA", (CELL + 2 * MARGIN,) * 2, (0, 0, 0, 0))
+        mk = Image.new("RGB", im.size, (0, 0, 0))
+        for q in QUARTERS:
+            n = f"{PIT_DIR}/{piece_name(kind, q, states, states, False)}"
+            x0, y0, _, _ = quarter_box(q)
+            p = Image.open(n + ".png")
+            im.alpha_composite(p, (x0 + MARGIN, y0 + MARGIN))
+            if os.path.exists(n + "_m.png"):
+                mk.paste(Image.open(n + "_m.png"), (x0 + MARGIN, y0 + MARGIN), p.getchannel("A"))
+        return im, mk
+    im, mk = whole("F", "T")
+    box = (MARGIN, MARGIN, MARGIN + CELL, MARGIN + CELL)
+    im.crop(box).save(f"{PIT_DIR}/Slopkea_Pit.png", optimize=True)
+    mk.crop(box).save(f"{PIT_DIR}/Slopkea_Pit_m.png", optimize=True)
+    for facing in SIDES:
+        im, mk = whole("B", "O")
+        c = Image.open(pitseat_path(facing, "a", "a"))
+        im.alpha_composite(c, (MARGIN, MARGIN))
+        mk.paste(Image.open(pitseat_path(facing, "a", "a", True)), (MARGIN, MARGIN), c.getchannel("A"))
+        r = 24
+        box = (MARGIN - 12, MARGIN - 10, MARGIN + CELL + 12, MARGIN + CELL + 14 + r - 24)
+        size = (CELL, CELL)
+        im.crop(box).resize(size, Image.LANCZOS).save(f"{PIT_DIR}/Slopkea_PitSeat_{facing}.png", optimize=True)
+        mk.crop(box).resize(size, Image.LANCZOS).save(f"{PIT_DIR}/Slopkea_PitSeat_{facing}m.png", optimize=True)
+
+
+if __name__ == "__main__":
+    draw_all()
