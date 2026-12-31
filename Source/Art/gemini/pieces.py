@@ -88,7 +88,7 @@ def swings():
 # ------------------------------------------------------------------ sectional sofa
 # One sofa, four views. The back runs the whole length; the arm starts in front of it; both are flush with the seat.
 # Heights, as they show on the side facing the viewer: back .47 of a cell, arm .24, seat .12.
-ARM,BACKW=.19,.36; HB,HA,HS=.53,.76,.88
+ARM,BACKW=.19,.36; HB,HA,HS=.53,.76,.88; STEP=.14; FAR=.165   # the far arm in a side view: how much lower than the back it sits, and how much of it shows
 def round_ends(t,f,st,back,top):
     r=.085
     for ns in('north','south'):
@@ -103,8 +103,14 @@ def arm(t,side,y0,y1,x0,x1,front):
         u,w=(0,ARM) if side=='west' else (1-ARM,1); e=HA+.05 if front else y1; shade_by(t,(Yg>y0)&(Yg<(HS if front else y1)),Xg-ARM if side=='west' else 1-ARM-Xg)
         t.cushion(u,y0,w,e,.08,ATOP,.17,d=.08)
         if front: t.cushion(u,HA,w,1,.05,AFACE,.16,d=.08)
-    elif side=='north': shade_by(t,(Xg>x0)&(Xg<x1),Yg-y0-ARM); t.cushion(x0,y0,x1,y0+ARM,.08,ATOP,.17,d=.08)
+    elif side=='north': shade_by(t,(Xg>x0)&(Xg<x1),Yg-y0-FAR); t.cushion(x0,y0,x1,y0+FAR,.07,ATOP,.17,d=.08)
     else: t.cushion(x0,HA-ARM,x1,HA+.05,.08,ATOP,.17,d=.08); t.cushion(x0,HA,x1,1,.05,AFACE,.16,d=.08)
+def step_down(t,f,st,no,bk):
+    """Cut away what is above the far arm, so the back stands up behind it."""
+    if st.get('north')!='a': return
+    y=no+STEP; r=.055; w='west' in bk; x=Xg if w else 1-Xg          # x runs from the back to the front
+    t.al&=~((x>BACKW)&(Yg<y)); q=(x>BACKW-r)&(x<=BACKW)&(Yg<no+r); t.al&=~(q&(np.hypot(x-(BACKW-r),Yg-(no+r))>r))
+    if 'c' not in st.values(): q=(x>1-r)&(Yg<y+r)&(Yg>=y); t.al&=~(q&(np.hypot(x-(1-r),Yg-(y+r))>r))
 def corner_seat(t,f,st,back):
     """Two (or three) backs that meet: one shape turning the corner, a seam on the diagonal, one rear panel along the bottom."""
     B=BACKW; bk={OPP[f]}|{s for s in st if st[s]=='c'}; flush=back and OPP[f]; no=0 if (flush=='north' or 'north' not in bk and st.get('north')!='a') else .015; face='south' in bk and flush!='south'
@@ -115,7 +121,7 @@ def corner_seat(t,f,st,back):
     for s in st:                                       # an arm on the side that has no back
         if st[s]!='a': continue
         if s in('west','east'): arm(t,s,NB-.05 if 'north' in bk else 0,SB+.05 if 'south' in bk else 1,0,1,False)
-        else: arm(t,s,no,0,*ax,False)
+        else: arm(t,s,no+(STEP if s=='north' else 0),0,*ax,False)
     bot=.60 if face or sa else 1; M=np.zeros((N,N),bool)
     if 'north' in bk: M|=t.box(0,no,1,NB)
     if 'south' in bk: M|=t.box(0,SB,1,bot)
@@ -129,7 +135,7 @@ def corner_seat(t,f,st,back):
         q=M&(L<.05)&(u>.05)&(u<1.0)&(L>=.0065); t.v[q]*=(1-.10*(1-L/.05))[q]
     if face: t.cushion(0,HB,1,1,.05,.80,.16)
     if sa: t.cushion(*((0,HB,B,1) if 'west' in bk else (1-B,HB,1,1)),.05,.80,.16)
-    t.al[:]=True; t.al&=~t.box(0,0,1,no); round_ends(t,f,st,back,no)
+    t.al[:]=True; t.al&=~t.box(0,0,1,no); round_ends(t,f,st,back,no); step_down(t,f,st,no,bk)
 def seat(f,cw,ccw,back=''):
     if f=='west': return mirror(seat('east',ccw,cw,back))
     st={CW[f]:cw,CCW[f]:ccw}; corner='c' in(cw,ccw); post=back=='p'; t=P(.62); t.al[:]=False; B=BACKW; no=0.
@@ -150,12 +156,12 @@ def seat(f,cw,ccw,back=''):
             if back: t.cushion(0,.58,1,1,.075,.95,.24)
             else: t.cushion(0,.34,1,.60,.07,.98,.18); t.cushion(0,HB,1,1,.05,.80,.16)
         else:
-            sa=st['south']=='a'; t.cushion(B-.06,no+ARM-.05 if st['north']=='a' else 0,1,HA-ARM+.05 if sa else 1,.07,SEAT)
-            if st['north']=='a': arm(t,'north',no,0,B-.05,1,False)
+            sa=st['south']=='a'; t.cushion(B-.06,no+STEP+FAR-.05 if st['north']=='a' else 0,1,HA-ARM+.05 if sa else 1,.07,SEAT)
+            if st['north']=='a': arm(t,'north',no+STEP,0,B-.05,1,False)
             if sa: arm(t,'south',0,0,B-.05,1,False)
             t.cushion(0,no,B,HB+.07 if sa else 1,.08,.95,.24)
             if sa: t.cushion(0,HB,B,1,.05,.80,.16)
-        t.al[:]=True; t.al&=~t.box(0,0,1,no); round_ends(t,f,st,back,no)
+        t.al[:]=True; t.al&=~t.box(0,0,1,no); round_ends(t,f,st,back,no); step_down(t,f,st,no,{OPP[f]})
     if not post: t.v[(t.v<.63)&(t.v>.61)]=LINE
     else:
         js=[s for s in st if st[s]=='j']
