@@ -39,7 +39,8 @@ def cut(sheet, box, erase=(), size=None, ring=6, mode='wood', close=False):
     else:
         cl=blue&m; k=grey/np.percentile(grey[cl&~black],90)
         out[:]=np.clip(k*238,60,250)[...,None]; mask[cl]=1
-        wd=~cl; kw=grey/np.percentile(grey[wd&m&~black],90); out[wd]=(kw[...,None]*np.array(WOOD))[wd]
+        wd=~cl
+        if (wd&m&~black).any(): kw=grey/np.percentile(grey[wd&m&~black],90); out[wd]=(kw[...,None]*np.array(WOOD))[wd]
     out[black]=0; mask[black]=0
     al=m.astype(np.float32)
     down=lambda v: v[:h//up*up,:w//up*up].reshape(h//up,up,w//up,up,*v.shape[2:]).mean((1,3))
