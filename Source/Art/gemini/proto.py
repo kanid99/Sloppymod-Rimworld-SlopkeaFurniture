@@ -57,7 +57,7 @@ for (k,f),(bx,er,_) in CH.items():
     sc=176/359                                        # every view at one scale
     size=max(bx[2]-bx[0],bx[3]-bx[1])*sc
     sp,mk=cut(S,bx,er,size,ring=5,mode='wood' if k=='Wood' else 'cloth',close=(k,f)==('Wood','south'))
-    o,m=place(sp,mk,186); o.save(f'{OUT}Rocker{k}_{f}.png'); m.save(f'{OUT}Rocker{k}_{f}_m.png')
+    o,m=place(sp,mk,186); m=Image.new('L',m.size,255) if k=='Wood' else m; o.save(f'{OUT}Rocker{k}_{f}.png'); m.save(f'{OUT}Rocker{k}_{f}_m.png')
     if f=='east':
         o.transpose(0).save(f'{OUT}Rocker{k}_west.png'); m.transpose(0).save(f'{OUT}Rocker{k}_west_m.png')
 

@@ -8,8 +8,23 @@ Not in the mod yet: this branch waits for the owner's review. Pictures are Gemin
 |---|---|---|---|
 | Rocking chairs | chairs-v4 | round 2, plus closed gaps in the rocker's back | 44, 76, 78, 80 |
 | Wardrobe, cube shelf, bookcase | storage-v1 | round 2 | 83, 86 |
-| Tall kitchen, swings, sofa, table/desk/bench, planter/divider/rug | to do | | |
+| Hanging swings | swings-v1 | cut from the picture | not scored yet |
+| Sectional sofa | sofa-v1 | redrawn on tiles | not scored yet |
+| Tall kitchen (hutch, oven, fridge, wall cabinets) | kitchen-v1 | redrawn on tiles | not scored yet |
+| Counter, hob, sink | none: drawn to match the tall units | redrawn on tiles | not scored yet |
+| Table, desk, bench | tables-v1 | redrawn on tiles | not scored yet |
+| Planter, room divider, rug | planter-v1 | redrawn on tiles | not scored yet |
 
 **Measured from the game's own art:** outline 3.1% of a tile; a cabinet's front starts at 52% of its height and is 80% as bright as its top; door lines are 69% as bright as the front;
 surfaces get lighter towards the viewer (205 to 246); shelf frames are about half as bright as the shelf; left and right views are mirrored.
 What works in a prompt: flat matte colours, soft darker edges, no grain, no shine, very few thin inner lines, one even heavy black outline, big simple shapes, #00FF00 background.
+
+
+**Scripts** (run in a folder with the pictures beside them and a `proto/` folder for output): `proto.py` chairs and storage; `proto2.py` everything else; `scenes.py` rooms with the old and new sprites
+(`SLOPKEA` = this repository's folder); `joins.py` measures the seams on random shapes; `review.py` the before/after picture (`pictures/slopkea-prototype-review.png`); `gemsheet.py` the sheets for scoring.
+
+**To do when these go into the mod**
+- Swings are taller than their tiles: `drawSize` becomes (2,2), with the sprite moved up so its base stays on the tiles.
+- The rug gets a mask, so its cream stripe keeps its colour: shader `CutoutComplex`, and the C# must load it.
+- Copy sprites to the mod's names, update `verify_art.py`, and check in game.
+- No prototypes yet: papasan, bookends. The conversation pit was redrawn in 0.9.43.
