@@ -34,3 +34,9 @@ Storage 80, table and bench 78, planter 76, desk 74, sofa 72, divider 68, rug 66
 Earlier rounds gave the chairs 80 and storage 86, so the numbers wander by ten or more from one asking to the next. The aim of 95 from Gemini hasn't been met.
 Tried as prototypes (`pictures/slopkea-gemini-fixes.png`), waiting for the owner: quieter desk mat, plain soil, softer divider with a wider end, plainer wardrobe doors, muted rug stripe with a coarser fringe.
 Not followed: squarer sofa (its note for the same chair asks for softer steps), and removing the oven's knobs and vents.
+
+## Second round with blocks, 2026-12-31 evening (waiting for the owner)
+- **Couch in the softer style:** `sofa2.py`, all 108 pieces, `pictures/slopkea-softer-couch.png`. Drawn on exact tiles after the painted chair, so it joins like the current one.
+- **Swings and rocking chairs painted over blocks:** `blocks2.py`, `painted2.py`, `pictures/slopkea-swings-rockers-blocks.png`. Edges stayed put (99.9-100% overlap), but the swings lost the
+  character the freely painted ones have (square pillows, long ropes, splayed frames). Blocks keep heights and angles right; they also keep out what wasn't modelled.
+- In the mod since 0.9.48: the painted papasan and the five fixes.

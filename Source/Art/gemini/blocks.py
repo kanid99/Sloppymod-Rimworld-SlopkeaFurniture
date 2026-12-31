@@ -29,7 +29,7 @@ ROT={'front':0,'facing right':1,'back':2}
 def view(parts,v,px,span=1.08,lift=.42):
     """v: which way the piece is turned. Returns colour, and the part numbers."""
     xs=(np.arange(px)+.5)/px*span-span/2; X,Y=np.meshgrid(xs,-xs); Y=Y+span/2-lift        # screen: up is positive
-    z=np.full_like(X,.75); hit=np.full(X.shape,-1); live=np.ones(X.shape,bool); L=np.hypot(1,K/Q)
+    z=np.full_like(X,1.0); hit=np.full(X.shape,-1); live=np.ones(X.shape,bool); L=np.hypot(1,K/Q)
     def world(z_):
         x,n=X,(Y-K*z_)/Q; k=ROT[v]                          # turn the piece: its front (-n) goes to the right, or away
         return (x,n,z_) if k==0 else ((n,-x,z_) if k==1 else (-x,-n,z_))
