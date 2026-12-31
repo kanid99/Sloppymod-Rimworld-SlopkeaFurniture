@@ -88,7 +88,7 @@ def swings():
 # ------------------------------------------------------------------ sectional sofa
 # One sofa, four views. The back runs the whole length; the arm starts in front of it; both are flush with the seat.
 # Heights, as they show on the side facing the viewer: back .47 of a cell, arm .24, seat .12.
-ARM,BACKW=.25,.36; HB,HA,HS=.53,.76,.88
+ARM,BACKW=.19,.36; HB,HA,HS=.53,.76,.88
 def round_ends(t,f,st,back,top):
     r=.085
     for ns in('north','south'):
@@ -101,10 +101,10 @@ def arm(t,side,y0,y1,x0,x1,front):
     """side west/east: an arm running down the screen from y0 to y1, its front end showing if it faces us. north/south: across, x0 to x1."""
     if side in('west','east'):
         u,w=(0,ARM) if side=='west' else (1-ARM,1); e=HA+.05 if front else y1; shade_by(t,(Yg>y0)&(Yg<(HS if front else y1)),Xg-ARM if side=='west' else 1-ARM-Xg)
-        t.cushion(u,y0,w,e,.08,ATOP,.17,d=.10)
+        t.cushion(u,y0,w,e,.08,ATOP,.17,d=.08)
         if front: t.cushion(u,HA,w,1,.05,AFACE,.16,d=.08)
-    elif side=='north': shade_by(t,(Xg>x0)&(Xg<x1),Yg-y0-ARM); t.cushion(x0,y0,x1,y0+ARM,.08,ATOP,.17,d=.10)
-    else: t.cushion(x0,HA-ARM,x1,HA+.05,.08,ATOP,.17,d=.10); t.cushion(x0,HA,x1,1,.05,AFACE,.16,d=.08)
+    elif side=='north': shade_by(t,(Xg>x0)&(Xg<x1),Yg-y0-ARM); t.cushion(x0,y0,x1,y0+ARM,.08,ATOP,.17,d=.08)
+    else: t.cushion(x0,HA-ARM,x1,HA+.05,.08,ATOP,.17,d=.08); t.cushion(x0,HA,x1,1,.05,AFACE,.16,d=.08)
 def corner_seat(t,f,st,back):
     """Two (or three) backs that meet: one shape turning the corner, a seam on the diagonal, one rear panel along the bottom."""
     B=BACKW; bk={OPP[f]}|{s for s in st if st[s]=='c'}; flush=back and OPP[f]; no=0 if (flush=='north' or 'north' not in bk and st.get('north')!='a') else .015; face='south' in bk and flush!='south'
