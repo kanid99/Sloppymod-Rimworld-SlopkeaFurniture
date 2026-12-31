@@ -23,7 +23,7 @@ class C:
     def shadow(s,m,dist,w=.06,k=.16): z=m&(dist>=0)&(dist<w); s.v[z]*=(1-k*(1-dist/w)[z]**1.4)
 def post(f,cw,ccw):
     """Seats back-to-side round a square: no back, an all-round cushion, and a round post where they meet."""
-    st={CW[f]:cw,CCW[f]:ccw}; t=C(); bx=t.bx; o=.2; op={f}|{q for q in st if st[q]!='j'}; e=lambda q,v,w: v if q in op else w
+    st={CW[f]:cw,CCW[f]:ccw}; t=C(); bx=t.bx; o=.2; op=(set() if 'c' in(cw,ccw) else {f})|{q for q in st if st[q]!='j'}; e=lambda q,v,w: v if q in op else w
     t.hull(bx(e('west',0,-o),e('north',0,-o),e('east',1,1+o),e('south',1,1+o)))
     if f=='south': t.v[bx(-o,.88,1+o,1+o)]=.50
     t.part(bx(0,0,1,.925 if f=='south' else 1),.90,.105,.24,fold=HS if f=='south' else None,to=.80)
@@ -84,7 +84,7 @@ def seat(f,cw,ccw,back=''):
         z=(bx(0,HB-.045,1,HB+.03) if face else (bx(0,HB-.045,B,HB+.03) if wb else bx(1-B,HB-.045,1,HB+.03))); q=np.clip((Y-HB+.045)/.07,0,1); q=q*q*(3-2*q); inn=(X>.02)&(X<.98) if face else ((X>.02)&(X<B-.015) if wb else (X<.98)&(X>1-B+.015)); z&=inn; t.v[z]=(.985*(1-q)+DARK*.985*q)[z]
     em=None
     if cor and 'j' in(cw,ccw):
-        j=CW[f] if cw=='j' else CCW[f]; pr={f,j}; em=(Y<0 if 'north' in pr else Y>=1)&(X<0 if 'west' in pr else X>=1)
+        j=CW[f] if cw=='j' else CCW[f]; pr={f,j}; em=(Y<.05 if 'north' in pr else Y>=1)&(X<0 if 'west' in pr else X>=1)
     return out(t,em)
 def out(t,empty):
     """The cell itself, with the outline taken from the whole silhouette, so joined edges stay open."""

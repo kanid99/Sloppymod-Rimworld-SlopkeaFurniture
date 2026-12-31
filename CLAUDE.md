@@ -34,6 +34,7 @@ pulls it in place, so every commit on `main` is what the game loads next.
   `About/About.xml` and a `Build x.y` line at the top of its description, set to
   `0.9.<commit count after this commit>` (`git rev-list --count HEAD` + 1; needs
   a full, not shallow, clone). The branch name uses the same number.
+- **Publish with `bash Source/publish.sh`**, never with a bare `git push`: it stops if the art check fails, the stamp is stale or the notes are missing.
 - Each commit must load and play as-is: nothing half-done.
 - **Commit the compiled assembly** (`1.6/Assemblies/SlopkeaFurniture.dll`).
   RimWorld loads the DLL, not the source. Rebuild it
