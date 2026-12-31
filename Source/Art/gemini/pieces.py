@@ -86,99 +86,88 @@ def swings():
             if f=='east': save(f'Swing{k}_west',mirror((o,m)))
 
 # ------------------------------------------------------------------ sectional sofa
+# One sofa, four views. The back runs the whole length; the arm starts in front of it; both are flush with the seat.
+# Heights, as they show on the side facing the viewer: back .47 of a cell, arm .24, seat .12.
+ARM,BACKW=.25,.36; HB,HA,HS=.53,.76,.88
+def round_ends(t,f,st,back,top):
+    r=.085
+    for ns in('north','south'):
+        for ew in('east','west'):
+            if any(st.get(q)=='j' or (q==OPP[f] and back) or (q==f and 'c' in st.values()) for q in(ns,ew)): continue
+            nx=Xg if ew=='west' else 1-Xg; ny=(Yg-top) if ns=='north' else 1-Yg; t.al&=~((nx<r)&(ny<r)&(np.hypot(r-nx,r-ny)>r))
+SEAT,ATOP,AFACE=.93,1.0,.74
+def shade_by(t,q,dist,w=.07,k=.20): z=q&(dist>=0)&(dist<w); t.v[z]*=(1-k*np.clip(1-dist/w,0,1)**1.5)[z]      # the soft shadow an arm casts on the seat
+def arm(t,side,y0,y1,x0,x1,front):
+    """side west/east: an arm running down the screen from y0 to y1, its front end showing if it faces us. north/south: across, x0 to x1."""
+    if side in('west','east'):
+        u,w=(0,ARM) if side=='west' else (1-ARM,1); e=HA+.05 if front else y1; shade_by(t,(Yg>y0)&(Yg<(HS if front else y1)),Xg-ARM if side=='west' else 1-ARM-Xg)
+        t.cushion(u,y0,w,e,.08,ATOP,.17,d=.10)
+        if front: t.cushion(u,HA,w,1,.05,AFACE,.16,d=.08)
+    elif side=='north': shade_by(t,(Xg>x0)&(Xg<x1),Yg-y0-ARM); t.cushion(x0,y0,x1,y0+ARM,.08,ATOP,.17,d=.10)
+    else: t.cushion(x0,HA-ARM,x1,HA+.05,.08,ATOP,.17,d=.10); t.cushion(x0,HA,x1,1,.05,AFACE,.16,d=.08)
 def corner_seat(t,f,st,back):
     """Two (or three) backs that meet: one shape turning the corner, a seam on the diagonal, one rear panel along the bottom."""
-    A,B=.17,.36; bk={OPP[f]}|{s for s in st if st[s]=='c'}; flush=back and OPP[f]; no=0 if flush=='north' else .015; face='south' in bk and flush!='south'
+    B=BACKW; bk={OPP[f]}|{s for s in st if st[s]=='c'}; flush=back and OPP[f]; no=0 if (flush=='north' or 'north' not in bk and st.get('north')!='a') else .015; face='south' in bk and flush!='south'
     three='north' in bk and 'south' in bk; NB=.24 if three else .42; SB=(.44 if three else .34) if face else (.70 if three else .58)   # backs on both ends leave a narrower seat
     y0=NB-.06 if 'north' in bk else 0; y1=SB+.07 if 'south' in bk else 1; x0=B-.06 if 'west' in bk else 0; x1=1-B+.06 if 'east' in bk else 1
-    t.cushion(x0,y0,x1,y1,.07)
+    t.cushion(x0,y0,x1,y1,.07,SEAT); sa=st.get('south')=='a'
+    ax=(B-.05 if 'west' in bk else 0,1-B+.05 if 'east' in bk else 1)
     for s in st:                                       # an arm on the side that has no back
         if st[s]!='a': continue
-        if s in('west','east'): u,w=(0,A) if s=='west' else (1-A,1); t.cushion(u,0,w,1,.055,.97,.16,d=.08)
-        elif s=='north': t.cushion(0,.015,1,A+.03,.055,.97,.16,d=.08)
-        else: t.cushion(0,.66,1,.80,.055,.98,.14,d=.08); t.cushion(0,.74,1,1,.05,.80,.14,d=.08)
-    bot=.60 if face else 1; M=np.zeros((N,N),bool)
+        if s in('west','east'): arm(t,s,NB-.05 if 'north' in bk else 0,SB+.05 if 'south' in bk else 1,0,1,False)
+        else: arm(t,s,no,0,*ax,False)
+    bot=.60 if face or sa else 1; M=np.zeros((N,N),bool)
     if 'north' in bk: M|=t.box(0,no,1,NB)
     if 'south' in bk: M|=t.box(0,SB,1,bot)
-    top=no if 'north' in bk else 0
-    if 'west' in bk: M|=t.box(0,top,B,bot)
-    if 'east' in bk: M|=t.box(1-B,top,1,bot)
+    if 'west' in bk: M|=t.box(0,no,B,bot)
+    if 'east' in bk: M|=t.box(1-B,no,1,bot)
     rad=.07*N; edt=lambda m:nd.distance_transform_edt(np.pad(m,2))[2:-2,2:-2]
     M=nd.distance_transform_edt(~(edt(M)>rad))<rad; d=edt(M)/N            # rounded outside corners
-    t.v[M]=(.95*(1-.24*(1-np.clip(d/.13,0,1))**1.7))[M]; t.al|=M; t.v[M&(d<.013)]=LINE
+    t.v[M]=(.95*(1-.24*(1-np.clip(d/.13,0,1))**1.7))[M]; t.v[M&(d<.013)]=LINE
     for s,xo,xi,yo,yi in[(a,b,c,p,q) for a,b,c in(('west',0,B),('east',1,1-B)) for e,p,q in(('north',0.,NB),('south',.56 if face else 1.,SB)) if a in bk and e in bk]:   # the seam where two backs meet
         u=(Xg-xo)/(xi-xo); L=np.abs((Yg-yo)-(yi-yo)*u)/np.hypot(1,(yi-yo)/B); q=M&(L<.0065)&(u>.10)&(u<1); t.v[q]=LINE
         q=M&(L<.05)&(u>.05)&(u<1.0)&(L>=.0065); t.v[q]*=(1-.10*(1-L/.05))[q]
-    if face: t.cushion(0,.53,1,1,.05,.80,.16)
-    t.al[:]=True
-    if 'north' in bk and not flush=='north': t.al&=~t.box(0,0,1,.015)
-    r=.055                                                               # rounded outside corners, like the other ends
-    for ns in('north','south'):
-        for ew in('east','west'):
-            sd={ns,ew}
-            if any(q==f or st.get(q)=='j' or q==flush for q in sd): continue
-            nx=Xg if ew=='west' else 1-Xg; ny=(Yg-(no if 'north' in bk else 0)) if ns=='north' else 1-Yg; t.al&=~((nx<r)&(ny<r)&(np.hypot(r-nx,r-ny)>r))
+    if face: t.cushion(0,HB,1,1,.05,.80,.16)
+    if sa: t.cushion(*((0,HB,B,1) if 'west' in bk else (1-B,HB,1,1)),.05,.80,.16)
+    t.al[:]=True; t.al&=~t.box(0,0,1,no); round_ends(t,f,st,back,no)
 def seat(f,cw,ccw,back=''):
     if f=='west': return mirror(seat('east',ccw,cw,back))
-    st={CW[f]:cw,CCW[f]:ccw}; corner='c' in(cw,ccw); post=back=='p'; t=P(.62); t.al[:]=False; A=.17; B=.36
-    fj=corner; put=[]
-    if post: t.cushion(0,0,1,1 if f!='south' else 1,.06); t.al[:]=True
+    st={CW[f]:cw,CCW[f]:ccw}; corner='c' in(cw,ccw); post=back=='p'; t=P(.62); t.al[:]=False; B=BACKW; no=0.
+    if post: t.cushion(0,0,1,1,.06); t.al[:]=True
     elif corner: corner_seat(t,f,st,back)
-    elif f=='south':
-        x0=A-.02 if st['west']=='a' else (B-.05 if st['west']=='c' else 0); x1=1-(A-.02) if st['east']=='a' else (1-B+.05 if st['east']=='c' else 1)
-        yb=1 if fj else .88
-        if not fj: t.r(x0,.70,x1,1,.60); t.al|=t.box(x0,.7,x1,1)
-        t.cushion(x0,.36,x1,yb,.07); t.cushion(x0-(0 if st['west']!='a' else .05),.0 if back else .015,x1+(0 if st['east']!='a' else .05),.42,.075,.95,.24)
-    elif f=='north':
-        x0=A-.02 if st['west']=='a' else (B-.05 if st['west']=='c' else 0); x1=1-(A-.02) if st['east']=='a' else (1-B+.05 if st['east']=='c' else 1)
-        t.cushion(x0,0,x1,.52,.06)
-        if back: t.cushion(x0,.58,x1,1,.075,.95,.24)
-        else: t.cushion(x0,.34,x1,.60,.07,.98,.18); t.cushion(x0,.53,x1,1,.05,.80,.16)
     else:
-        y0=A if st['north']=='a' else (.38 if st['north']=='c' else 0); y1=(.72 if st['south']=='a' else (.40 if st['south']=='c' else 1))
-        t.cushion(.30,y0-.02 if y0 else 0,1,y1+.03 if y1<1 else 1,.07); t.cushion(0,max(0,y0-.06) if y0 else 0,B,y1+.03 if y1<1 else 1,.08,.95,.24)
-    if corner and not post: t.v[(t.v<.63)&(t.v>.61)]=LINE
-    elif not post:                                 # arms, and the second back of a corner seat
-        for s in('north','west','east','south'):
-            if s not in st or st[s]=='j': continue
-            if s in('west','east'):
-                a=(lambda x0,x1:(x0,x1)) if s=='west' else (lambda x0,x1:(1-x1,1-x0))
-                if st[s]=='a':
-                    u,w=a(0,A); top=(0 if back else (.20 if f=='south' else .02)); t.cushion(u,top,w,1,.055,.97,.16,d=.08)
-                    if f=='south' or not back: q=t.box(u+.013,.72,w-.013,.975); t.v[q]*=.80
-                else: u,w=a(0,B); t.cushion(u,.02 if f=='south' and not back else 0,w,1,.08,.95,.24)
-            elif s=='north':
-                if st[s]=='a': t.cushion(.04 if not back else 0,.015,.97,A+.03,.055,.97,.16,d=.08)
-                else: t.cushion(0,.015,1,.42,.075,.95,.24)
-            else:
-                if st[s]=='a': t.cushion(0,.66,.97,.80,.055,.98,.14,d=.08); t.cushion(0,.74,.97,1,.05,.80,.14,d=.08)
-                else: t.cushion(0,.34,1,.60,.07,.98,.18); t.cushion(0,.53,1,1,.05,.80,.16)
-        for s in ('north','east','south','west'):  # nothing shows through between two cushions of a run
-            pass
-        t.al=nd.binary_closing(np.pad(t.al,60),iterations=26)[60:-60,60:-60]|t.al
-        # joined edges are solid right up to the neighbour
-        for s,x in st.items():
-            if x=='j':
-                e={'west':np.s_[:,:40],'east':np.s_[:,-40:],'north':np.s_[:40],'south':np.s_[-40:]}[s]; lin=t.al.any(1)[:,None] if s in('west','east') else t.al.any(0)[None]; z=np.zeros_like(t.al); z[e]=np.broadcast_to(lin,t.al.shape)[e]; t.al|=z
-        if fj and f in('south','north') and not (f=='north' and not back):
-            for s_ in st:
-                if st[s_]=='c': q=t.box(.03,0 if back else .015,.7,.3) if s_=='west' else t.box(.3,0 if back else .015,.97,.3); q&=~t.al; t.al|=q; t.v[q]=LINE
-        if fj: 
-            e={'north':np.s_[:40],'south':np.s_[-40:],'east':np.s_[:,-40:]}[f]; t.al[e]=True
-        if back: e={'south':np.s_[:40],'north':np.s_[-40:],'east':np.s_[:,:40]}[f]; t.al[e]=True
-        bare=t.al&(t.v<.63)&(t.v>.61); t.v[bare]=LINE
+        no=.015 if (f=='south' and not back) or (f=='east' and st['north']=='a') else 0
+        x0=ARM-.05 if st.get('west')=='a' else 0; x1=1-ARM+.05 if st.get('east')=='a' else 1
+        if f=='south':
+            t.r(0,.70,1,1,.60); t.cushion(x0,.36,x1,HS,.07,SEAT)
+            for s in st:
+                if st[s]=='a': arm(t,s,.36,1,0,1,True)
+            t.cushion(0,no,1,.42,.075,.95,.24)
+        elif f=='north':
+            t.cushion(x0,0,x1,.64 if back else .42,.06,SEAT)
+            for s in st:
+                if st[s]=='a': arm(t,s,0,.64 if back else .42,0,1,False)
+            if back: t.cushion(0,.58,1,1,.075,.95,.24)
+            else: t.cushion(0,.34,1,.60,.07,.98,.18); t.cushion(0,HB,1,1,.05,.80,.16)
+        else:
+            sa=st['south']=='a'; t.cushion(B-.06,no+ARM-.05 if st['north']=='a' else 0,1,HA-ARM+.05 if sa else 1,.07,SEAT)
+            if st['north']=='a': arm(t,'north',no,0,B-.05,1,False)
+            if sa: arm(t,'south',0,0,B-.05,1,False)
+            t.cushion(0,no,B,HB+.07 if sa else 1,.08,.95,.24)
+            if sa: t.cushion(0,HB,B,1,.05,.80,.16)
+        t.al[:]=True; t.al&=~t.box(0,0,1,no); round_ends(t,f,st,back,no)
+    if not post: t.v[(t.v<.63)&(t.v>.61)]=LINE
     else:
         js=[s for s in st if st[s]=='j']
         if js:
             pr={OPP[f],js[0]}; px,py=(1. if 'east' in pr else 0.),(1. if 'south' in pr else 0.); d=.42-np.hypot(Xg-px,Yg-py); q=d>0
             t.v[q]=(.98*(1-.24*(1-np.clip(d/.14,0,1))**1.7))[q]; t.v[q&(d<.013)]=LINE
-    o=set() if fj else {f}
+    o=set() if corner else {f}
     if not back: o.add(OPP[f])
     o|={s for s,x in st.items() if x!='j'}
     em=[]
-    for a_,b_ in((cw,ccw),(ccw,cw)):
-        if a_=='c' and b_=='j':
-            other=CCW[f] if a_==cw and st[CW[f]]=='c' else CW[f]; pr={f,other}; em.append(('north' if 'north' in pr else 'south','east' if 'east' in pr else 'west')); break
+    if corner and 'j' in(cw,ccw):
+        j=CW[f] if cw=='j' else CCW[f]; pr={f,j}; em.append(('north' if 'north' in pr else 'south','east' if 'east' in pr else 'west'))
     return t.finish(open_=o,empty=em)
 
 # ------------------------------------------------------------------ drag-to-shape pieces: table, desk, planter, rug
