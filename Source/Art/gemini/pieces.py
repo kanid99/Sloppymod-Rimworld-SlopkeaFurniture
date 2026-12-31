@@ -346,7 +346,7 @@ def wallcab(f,cw,ccw,back=False):
     r,m=t.finish(open_=o); a=np.array(r); q=sh.reshape(CELL,SS,CELL,SS).mean((1,3))>.5; q&=a[...,3]<10; a[q]=(0,0,0,70); return Image.fromarray(a,'RGBA'),m
 
 if __name__=='__main__':
-    want=set(sys.argv[1:]) or {'swings','sofa','shapes','bench','tall'}
+    want=set(sys.argv[1:]) or {'swings','shapes','bench','tall'}
     if 'swings' in want: swings()
     if 'sofa' in want:
         for f in SIDES:
