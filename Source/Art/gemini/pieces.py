@@ -9,7 +9,7 @@ OPP={'north':'south','south':'north','east':'west','west':'east'}; SIDES=('north
 DIAG={('north','east'):1,('south','east'):2,('south','west'):4,('north','west'):8}
 Yg,Xg=np.mgrid[0:N,0:N].astype(np.float32); Xg=(Xg+.5)/N; Yg=(Yg+.5)/N
 TOP,FRONT,LINE,DEEP=.96,.77,.55,.42
-STEEL=(176,184,188); STONE=(236,236,234); GLASS=(52,48,48); DARK=(50,46,44); HANDLE=(168,172,176); MAT=(58,92,60); SOIL=(92,66,44); CREAM=(236,226,204)
+STEEL=(176,184,188); STONE=(236,236,234); GLASS=(52,48,48); DARK=(50,46,44); HANDLE=(168,172,176); MAT=(84,102,74); SOIL=(92,66,44); CREAM=(236,226,204); STRIPE=(206,197,178)
 class P:
     """One cell. v = light (tinted by the material where mask is 1); rgb = a fixed colour where mask is 0."""
     def __init__(s,fill=TOP):
@@ -210,17 +210,16 @@ def shape(kind,i,c):
         t.v[T&(np.abs(e-B)<.006)]=.66
         if S: t.v[~T&t.al&(Yg>.80)]*=.93
     if kind=='Desk':
-        q=T&(e>.17); t.put(q,1.0,MAT); t.v[q]=(1-.12*(1-np.clip((e-.17)/.12,0,1))**1.5)[q]; t.put(T&(np.abs(e-.17)<.007),.62,MAT)
+        q=T&(e>.17); t.put(q,1.0,MAT); t.v[q]=(1-.12*(1-np.clip((e-.17)/.12,0,1))**1.5)[q]; t.put(T&(np.abs(e-.17)<.006),.80,MAT)
         if S: t.frame(.13,.69,.87,.84,.011,LINE); t.dot(.5,.765,.034,.34)
     if kind=='Planter':
         q=T&(e>B); t.put(q,1.0,SOIL); t.v[q]=(1-.30*(1-np.clip((e-B)/.10,0,1))**1.5)[q]
-        rng=np.random.RandomState(4)
-        for _ in range(7): x,y,r=rng.uniform(.2,.8),rng.uniform(.2,.6),rng.uniform(.012,.022); z=((Xg-x)/1.6)**2+(Yg-y)**2<r*r; t.v[z&q]=.80
+        t.v[q]*=.97
         t.v[T&(np.abs(e-B)<.007)]=.50; 
         if S: t.v[~T&(np.abs(Yg-.885)<.006)]=LINE
     if kind=='Rug':
-        t.v[:]=.93; t.v[T&(e<.03)]=.80; q=T&(e>.10)&(e<.17); t.put(q,1.,CREAM)
-        fr=mid(U)&~T; t.put(fr,.97,CREAM); lines=(np.mod(Yg*16,1)>.62)&fr; t.al&=~lines
+        t.v[:]=.93; t.v[T&(e<.03)]=.80; q=T&(e>.10)&(e<.17); t.put(q,1.,STRIPE)
+        fr=mid(U)&~T; t.put(fr,.93,STRIPE); lines=(np.mod(Yg*8,1)>.80)&fr; t.al&=~lines
         r,m=t.finish(ctx=None if False else U&(np.pad(t.al,N,constant_values=True)),ring=3*SS,ringv=.42); return r,m
     al=alc.copy()
     if S and kind in('Table','Desk'):
@@ -245,19 +244,19 @@ def bench(f,cw,ccw):
     return t.finish(open_=o)
 def divider(i):
     J={s for s,b in BIT.items() if i&b}; o=set(SIDES)-J; t=P(); t.al[:]=False; ns=J&{'north','south'}; ew=J&{'east','west'}
-    def rail(y0,y1): t.r(.41,y0,.59,y1,TOP); t.glow(.41,y0,.59,y1,.10,'ew',.07); t.al|=t.box(.41,y0,.59,y1)
+    def rail(y0,y1): t.r(.37,y0,.63,y1,TOP); t.glow(.37,y0,.63,y1,.10,'ew',.07); t.al|=t.box(.37,y0,.63,y1)
     if 'north' in ns: rail(0,.5)
     if ns and not ew: rail(0 if 'north' in ns else .30,1 if 'south' in ns else .62)
-    if ns=={'north'} and not ew: t.r(.41,.62,.59,.84,FRONT); t.r(.41,.615,.59,.63,LINE); t.al|=t.box(.41,.6,.59,.84)
+    if ns=={'north'} and not ew: t.r(.37,.62,.63,.84,FRONT); t.r(.37,.615,.63,.63,LINE); t.al|=t.box(.37,.6,.63,.84)
     if ew or not ns:
-        x0=0 if 'west' in ew else (.41 if ns else .03); x1=1 if 'east' in ew else (.59 if ns else .97)
-        t.r(x0,.12,x1,.86,.40); t.al|=t.box(x0,.12,x1,.86)
+        x0=0 if 'west' in ew else (.37 if ns else .03); x1=1 if 'east' in ew else (.63 if ns else .97)
+        t.r(x0,.12,x1,.86,.58); t.al|=t.box(x0,.12,x1,.86)
         for c in(1/6,.5,5/6): t.r(max(x0,c-.085),.24,min(x1,c+.085),.76,.88); t.r(max(x0,c-.085),.24,min(x1,c+.085),.29,.70)
         t.r(x0,.12,x1,.24,TOP); t.r(x0,.232,x1,.244,LINE); t.r(x0,.74,x1,.86,.84); t.r(x0,.736,x1,.748,LINE)
         for s,x in(('west',x0),('east',x1-.10)):
             if s not in ew and not ns: t.r(x,.08,x+.10,.90,TOP); t.r(x,.20,x+.10,.90,.86); t.r(x+(.10 if s=='west' else -.012),.08,x+(.112 if s=='west' else 0),.90,LINE); t.al|=t.box(x,.08,x+.10,.90)
         if ns:
-            t.r(.41,.12,.59,.86,.88); t.r(.41,.12,.59,.24,TOP); t.r(.405,.24,.417,.86,LINE); t.r(.583,.24,.595,.86,LINE)
+            t.r(.37,.12,.63,.86,.88); t.r(.37,.12,.63,.24,TOP); t.r(.365,.24,.377,.86,LINE); t.r(.623,.24,.635,.86,LINE)
             if 'south' in ns: rail(.12,1)
     return t.finish(open_=o)
 

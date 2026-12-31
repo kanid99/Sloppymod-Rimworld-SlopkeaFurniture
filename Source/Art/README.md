@@ -270,8 +270,9 @@ same rules as the game.
 
 ## The current look: `gemini/` (0.9.44)
 
-Every piece except the papasan, the bookends and the conversation pit is made from pictures drawn by Gemini and approved by the owner. `gemini/chairs_storage.py` makes the rocking
-chairs, wardrobe, cube shelf and bookcase; `gemini/pieces.py` makes the rest (`swings sofa shapes bench tall`, or nothing for all). Run them inside `Source/Art/gemini/`; they write
+Every piece except the bookends and the conversation pit is made from pictures drawn by Gemini and approved by the owner. `gemini/chairs_storage.py` makes the rocking
+chairs, wardrobe, cube shelf and bookcase; `gemini/painted.py` makes the papasan, which Gemini painted over an exact layout
+built from simple solids (`gemini/blocks.py`); `gemini/pieces.py` makes the rest (`swings sofa shapes bench tall`, or nothing for all). Run them inside `Source/Art/gemini/`; they write
 `gemini/sprites/`. Then `python3 Source/Art/draw_sprites.py --place-only` from the repository root copies them into `Textures/`, over the 2D and 3D versions, and makes the masks red-only.
 
 * Chairs and swings are cut out of the pictures. Everything that joins is drawn on exact tiles in the pictures' style, so the seams meet.

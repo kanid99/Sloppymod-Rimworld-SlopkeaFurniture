@@ -87,7 +87,8 @@ for f in FACINGS:
                     st2[OPP[f]] = "j"
                     check_edges(pb, {s for s, st in st2.items() if st != "j"})
             mask = Image.open(m).convert("RGB")
-            red = sum(1 for r, g, b in mask.get_flattened_data() if r > 127) / (CELL * CELL)
+            drawn = sum(1 for v in Image.open(p).getchannel("A").get_flattened_data() if v > 127)   # not the empty floor above a low arm
+            red = sum(1 for r, g, b in mask.get_flattened_data() if r > 127) / drawn
             check(red > 0.8, f"{m}: only {red:.0%} tinted")
 
 # Rocking chairs: free-standing, so every side is silhouette; the cloth one's

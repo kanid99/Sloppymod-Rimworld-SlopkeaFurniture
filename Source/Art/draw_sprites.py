@@ -672,7 +672,7 @@ def place_3d():
 
 
 # The furniture's current look: sprites made from Gemini's pictures (Source/Art/gemini). They go on last,
-# over the 2D and 3D versions of the same pieces. The papasan, bookends and conversation pit are not among them.
+# over the 2D and 3D versions of the same pieces. The bookends and conversation pit are not among them.
 GEMINI = "Source/Art/gemini/sprites"
 
 
@@ -680,8 +680,6 @@ def gemini_targets():
     own = {"RockerWood": "RockerWood", "Glider": "RockerCloth"}
     for name, tex, mask in art3d_targets():
         kind, _, rest = name.partition("_")
-        if kind == "Papasan":
-            continue
         yield f"{own.get(kind, kind)}_{rest}", tex, (tex + "_m" if kind == "Rug" else mask)
     from draw_kitchen import book_path
     for f in FACINGS:

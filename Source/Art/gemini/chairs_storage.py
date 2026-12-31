@@ -106,7 +106,7 @@ def wardrobe(f,cw,ccw):
         t.fade(0,0,1,.52,.83,1.0); t.glow(0,0,1,.52,.07,sides=hs); t.r(0,.52,1,.535,LINE); t.r(0,.535,1,1,FRONT)
         t.fade(0,.535,1,1,1.0,.86); t.glow(0,.535,1,1,.07,hs)
         if f=='south':
-            t.box(.085,.605,.915,.905,.014,LINE); t.r(.492,.605,.508,.905,LINE)
+            t.r(.492,.535,.508,1,LINE)
             for x in(.40,.60): t.dot(x,.755,.042,.34)
         for q,x in(('west',0),('east',.992)):
             if q not in o: t.r(x,0,x+.008,.52,.74); t.r(x,.535,x+.008,1,.60)
