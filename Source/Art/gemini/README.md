@@ -45,3 +45,4 @@ Not followed: squarer sofa (its note for the same chair asks for softer steps), 
 ## The couch painted by Gemini, 2027-01-01 (waiting for the owner)
 `sofa3.py` cuts all pieces from `blocks/couch-ring-painted.jpg` and `blocks/couch-ends-painted.jpg`; joined edges share one blended seam. `pictures/slopkea-painted-couch.png`.
 Before it goes in: `verify_art.py` on a copy of the mod reports 16 small outline faults at inside corners (1-2 px gaps, and 15 px of outline on the corner pieces' joined edge). The round-post pieces are still the drawn ones.
+- The owner approved the painted couch, with the top corners reshaped to flow like the bottom ones. In the mod since 0.9.52.

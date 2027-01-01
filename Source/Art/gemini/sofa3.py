@@ -35,13 +35,20 @@ def out_from(t,open0,open1,m=.014):
 mir=lambda t:t[:,:,::-1]
 ramp=lambda d,w:np.clip(1-d/w,0,1)**2*(3-2*np.clip(1-d/w,0,1))
 BL=.085
+def remap(t,y,x): return np.stack([nd.map_coordinates(c,[y*M-.5,x*M-.5],order=1,mode='nearest') for c in t])
+def flow(t):
+    """The top left corner: the side back runs on up into the long back, as one shape, instead of starting below it like an arm."""
+    E=remap(cell('east_jj',yy,out_from(xx,True,True)),.30+yy*.4,xx); y0=.095+.095*np.clip((xx-.165)/.04,0,1); wy=np.clip((yy-y0)/(.06-.03*np.clip((xx-.165)/.04,0,1)),0,1)*(1-np.clip((yy-.56)/.14,0,1)); wy=wy*wy*(3-2*wy)
+    wx=1-np.clip((xx-.245)/.03,0,1); r=t*(1-wx*wy)+E*(wx*wy)
+    d=np.hypot((xx-.235)/1,(yy-.185)/1); q=(xx<.27)&(yy<.20)&(yy>.09)&(xx>.09)                       # the top of the bend stays as light as the two backs
+    lit=.985*(1-.12*np.clip((np.minimum(xx-.09,.15)/.15),0,1)*np.clip((yy-.16)/.04,0,1)); w=np.clip((.262-xx)/.03,0,1)*np.clip((.200-yy)/.025,0,1)*q; r[1]=np.maximum(r[1],lit*w*r[0]); return r
 def base(f,cw,ccw):
     """A painted piece as it is: only ends, runs, and corners with a run on the other side."""
     if f in('south','north'):
         w,e=(cw,ccw) if f=='south' else (ccw,cw); O=lambda s:s!='j'
         if (w,e) in(('a','j'),('j','a'),('c','j'),('j','c')) :
             if e!='j': return mir(base(f,*( (e,w) if f=='south' else (w,e))[::1]) ) if 0 else mir(base(f,'j' if f=='north' else e,e if f=='north' else 'j'))
-            return cell(f'{f}_'+(w+e if f=='south' else e+w),out_from(yy,f=='south' or w=='a',f=='north' or w=='a'),out_from(xx,True,False))
+            r=cell(f'{f}_'+(w+e if f=='south' else e+w),out_from(yy,f=='south' or w=='a',f=='north' or w=='a'),out_from(xx,True,False)); return flow(r) if f=='south' and w=='c' else r
         if (w,e)==('j','j'): t=cell(f'{f}_jj',out_from(yy,True,True)); return t
         if (w,e)==('a','a'): t=cell(f'{f}_aa',out_from(yy,True,True),out_from(xx,True,True)); return (t+mir(t))/2 if 0 else t
     if f=='east':
@@ -79,7 +86,6 @@ def join(t,f,st,corner):
             else: w=(g[::-1][:,None]*h[None])[None]; t[:,-KS:]=t[:,-KS:]*(1-w)+mm(SEAM['bot'])*w
     return t
 def mix(a,b,t,lo,hi): w=np.clip((t-lo)/(hi-lo),0,1); w=w*w*(3-2*w); return a*(1-w)+b*w
-def remap(t,y,x): return np.stack([nd.map_coordinates(c,[y*M-.5,x*M-.5],order=1,mode='nearest') for c in t])
 def span(A): i=np.flatnonzero(A>.5); return (i[0]/M,(i[-1]+1)/M)
 def align(t,f,st):
     """An end comes from the second painting: bring its edges to where the runs of the first painting have them."""
@@ -114,15 +120,29 @@ def seat(f,cw,ccw,back=''):
     t=join(t,f,st,bk)
     if cor:                                             # the edge that runs on into the seat in front
         pass
+    if f=='north' or 'south' in bk:                     # the front edge of a couch seen from behind sits a little higher, so inside corners close
+        w=np.clip(1-yy/.32,0,1)
+        if cor: w=w*(ramp(1-xx,.35) if 'west' in bk else ramp(xx,.35)) if not ('west' in bk and 'east' in bk) else w*0
+        if f=='north':                                  # but not the arms, which already reach the top
+            if st['west']=='a': w=w*np.clip((xx-.20)/.06,0,1)
+            if st['east']=='a': w=w*np.clip((.80-xx)/.06,0,1)
+        t=remap(t,yy+.030*w,xx)
     if back=='b':                                       # back against another back, or a wall
         if f=='south': t=remap(t,np.where(yy<.19,.125+yy/.19*.065,yy),xx); w=ramp(yy,.03)*.35
         elif f=='east': t=remap(t,yy,np.where(xx<.20,.10+xx/.20*.10,xx)); w=ramp(xx,.03)*.35
         else: t=remap(t,np.where(yy<.38,yy,np.where(yy<.80,.38+(yy-.38)/.42*.085,.465+(yy-.80)/.2*.185)),xx); w=ramp(1-yy,.03)*.35
         t[1]*=1-w
     return t
-def image(t):
-    dn=lambda a:a.reshape(CELL,Q,CELL,Q).mean((1,3)); A=np.clip(dn(t[0]),0,1); A=np.where(A>.97,1,np.where(A<.03,0,A)); V=np.clip(dn(t[1]),0,1)/np.maximum(A,.05)*255; V=np.where(V<30,0,V); V=np.clip(V,0,255)
+def image(t,corner=None):
+    dn=lambda a:a.reshape(CELL,Q,CELL,Q).mean((1,3)); A=np.clip(dn(t[0]),0,1); A=np.where(A>.97,1,np.where(A<.03,0,A)); V=np.clip(dn(t[1]),0,1)/np.maximum(A,.05)*255; V=np.where((V<30)|(A<.9),0,V); V=np.clip(V,0,255)      # the soft rim of the silhouette is all outline
+    if corner:                                          # the outline turns the inside corner
+        y,x=np.mgrid[0:CELL,0:CELL]+.5; y=CELL-y if corner[0]=='south' else y; x=CELL-x if corner[1]=='east' else x; V=np.where((np.hypot(x,y)<7)|((corner[0]=='north')&(x<6)&(y<12)),0,V)
+        for ax,sh in((0,1),(0,-1),(1,1),(1,-1)): V=np.where((np.roll(A,sh,ax)<.5)&(A>.5)&(x<20)&(y<20)&(x>1)&(y>1),0,V)
     return Image.fromarray(np.dstack([V,V,V,A*255]).astype(np.uint8),'RGBA'),Image.fromarray(np.where((V>34)&(A>.5),255,0).astype(np.uint8))
+def post(r): a=np.array(r[0]).astype(np.float32); a[...,:3]*=.955; return Image.fromarray(a.astype(np.uint8),'RGBA'),r[1]      # drawn, toned to the painting
+def inner(f,cw,ccw):
+    if 'c' not in(cw,ccw) or 'j' not in(cw,ccw): return None
+    pr={f,CW[f] if cw=='j' else CCW[f]}; return('north' if 'north' in pr else 'south','east' if 'east' in pr else 'west')
 if __name__=='__main__':
     import sofa2
     os.makedirs(OUT,exist_ok=True)
@@ -130,4 +150,4 @@ if __name__=='__main__':
         for a in 'ajc':
             for b in 'ajc':
                 for k in('','b','p'):
-                    r=sofa2.seat(f,a,b,'p') if k=='p' else image(seat(f,a,b,k)); r[0].save(f'{OUT}Sectional_{f}_{a}{b}{k}.png'); r[1].save(f'{OUT}Sectional_{f}_{a}{b}{k}_m.png')
+                    r=post(sofa2.seat(f,a,b,'p')) if k=='p' else image(seat(f,a,b,k),inner(f,a,b)); r[0].save(f'{OUT}Sectional_{f}_{a}{b}{k}.png'); r[1].save(f'{OUT}Sectional_{f}_{a}{b}{k}_m.png')
