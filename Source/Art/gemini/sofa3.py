@@ -1,0 +1,133 @@
+"""The sectional, cut from Gemini's painted couches. Every piece samples the paintings; joined edges are blended into one shared seam, so any run fits."""
+import json, os, numpy as np
+from PIL import Image
+from scipy import ndimage as nd
+CELL=192; Q=2; M=CELL*Q; OUT='sofa3/'
+CW={'north':'east','east':'south','south':'west','west':'north'}; CCW={v:k for k,v in CW.items()}; OPP={'north':'south','south':'north','east':'west','west':'east'}; SIDES=('north','east','south','west')
+yy,xx=np.mgrid[0:M,0:M]; yy=(yy+.5)/M; xx=(xx+.5)/M
+W=json.load(open('blocks/couch-where.json')); PIC={}
+for k in W:
+    a=np.array(Image.open(f'blocks/{k}-painted.jpg').convert('RGB').resize((1024,1024),Image.LANCZOS)).astype(np.float32); g=a[...,1]-np.maximum(a[...,0],a[...,2]); A=1-np.clip((g-12)/215,0,1); B=a[...,2]; B=np.minimum(B,255*A)
+    fab=(A>.99)&(B>60); PIC[k]=np.stack([A,B/np.percentile(B[fab],96)*.985],0)
+def groups(p):
+    """The separate couches in a picture, as boxes."""
+    a=np.array(Image.open(p).convert('RGB').resize((1024,1024),Image.LANCZOS)).astype(int); g=a[...,1]-np.maximum(a[...,0],a[...,2]); l,n=nd.label(nd.binary_opening(g<110,iterations=2)); o=[]
+    for i,b in enumerate(nd.find_objects(l)):
+        if (l[b]==i+1).sum()>8000: o.append((b[1].start,b[0].start,b[1].stop,b[0].stop))
+    return o
+WHERE={}
+for k in W:                                             # Gemini may move or resize a whole couch: find each where it landed
+    G0=groups(f'blocks/{k}-blocks.png'); G1=groups(f'blocks/{k}-painted.jpg'); assert len(G0)==len(G1),(k,len(G0),len(G1)); c=lambda b:np.array(((b[0]+b[2])/2,(b[1]+b[3])/2))
+    for n,X,Y,p in W[k]:
+        if n.startswith('Sectional_west'): continue
+        m=np.array((X+p/2,Y+p/2)); i=next(i for i,b in enumerate(G0) if b[0]-9<=m[0]<=b[2]+9 and b[1]-9<=m[1]<=b[3]+9); b=G0[i]; q=min(G1,key=lambda q:np.hypot(*(c(q)-c(b)))+40*abs((q[2]-q[0])/(q[3]-q[1])-(b[2]-b[0])/(b[3]-b[1])))
+        sx,sy=(q[2]-q[0])/(b[2]-b[0]),(q[3]-q[1])/(b[3]-b[1]); WHERE[n]=(k,q[0]+(X-b[0])*sx,q[1]+(Y-b[1])*sy,p*sx,p*sy)
+        if __name__=='__main__': print(n,'scale %.3f x %.3f'%(sx,sy),'moved',int(q[0]-b[0]),int(q[1]-b[1]))
+def cell(name,y=None,x=None,m=None):
+    """One painted cell, read at the given coordinates. m: how far outside the cell to start, on the sides with an outline."""
+    k,X,Y,p,py=WHERE['Sectional_'+name]; y=yy if y is None else y; x=xx if x is None else x; r=max(.3,p/M*.45)
+    return np.stack([nd.map_coordinates(nd.gaussian_filter(c,r),[Y+y*py-.5,X+x*p-.5],order=1,mode='nearest') for c in PIC[k]])
+def out_from(t,open0,open1,m=.014):
+    """Coordinates that take in the little the paint went over the edge, on open sides only."""
+    if open0: t=np.where(t<.12,-m+t/.12*(.12+m),t)
+    if open1: t=np.where(t>.88,1+m-(1-t)/.12*(.12+m),t)
+    return t
+mir=lambda t:t[:,:,::-1]
+ramp=lambda d,w:np.clip(1-d/w,0,1)**2*(3-2*np.clip(1-d/w,0,1))
+BL=.085
+def base(f,cw,ccw):
+    """A painted piece as it is: only ends, runs, and corners with a run on the other side."""
+    if f in('south','north'):
+        w,e=(cw,ccw) if f=='south' else (ccw,cw); O=lambda s:s!='j'
+        if (w,e) in(('a','j'),('j','a'),('c','j'),('j','c')) :
+            if e!='j': return mir(base(f,*( (e,w) if f=='south' else (w,e))[::1]) ) if 0 else mir(base(f,'j' if f=='north' else e,e if f=='north' else 'j'))
+            return cell(f'{f}_'+(w+e if f=='south' else e+w),out_from(yy,f=='south' or w=='a',f=='north' or w=='a'),out_from(xx,True,False))
+        if (w,e)==('j','j'): t=cell(f'{f}_jj',out_from(yy,True,True)); return t
+        if (w,e)==('a','a'): t=cell(f'{f}_aa',out_from(yy,True,True),out_from(xx,True,True)); return (t+mir(t))/2 if 0 else t
+    if f=='east':
+        n,s=ccw,cw
+        if (n,s)==('j','j'): return cell('east_jj',yy,out_from(xx,True,True))
+        if (n,s)==('a','j'): return cell('east_ja',out_from(yy,True,False),out_from(xx,True,True))
+        if (n,s)==('j','a'): return cell('east_aj',out_from(yy,False,True),out_from(xx,True,True))
+        if (n,s)==('a','a'): return cell('east_aa',out_from(yy,True,True),out_from(xx,True,True))
+        if (n,s)==('c','j'): return base('south','c','j')              # the same corner, seen from its other seat
+        if (n,s)==('j','c'): return base('north','j','c')
+# ---- shared seams
+def seams():
+    a=base('south','j','j'); S=(a+mir(a))/2; a=base('north','j','j'); Nn=(a+mir(a))/2; E=base('east','j','j')
+    k=int(BL*M)+2; line=(E[:,:3].mean(1)+E[:,-3:].mean(1))/2; d=np.arange(k)/k; f=(1-d)**2
+    top=E[:,:k]*(1-f[None,:,None])+line[:,None]*f[None,:,None]; bot=E[:,-k:]*(1-f[::-1][None,:,None])+line[:,None]*f[::-1][None,:,None]
+    return {'south':S[:,:,:k],'north':Nn[:,:,:k],'top':top,'bot':bot},k
+
+def join(t,f,st,corner):
+    """Blend each joined side into the shared seam. Not along the part of a corner that opens into the next seat."""
+    t=t.copy(); g=ramp(np.arange(KS)/M,BL)
+    for s in st:
+        if st[s]!='j': continue
+        if s in('west','east'):
+            row=f if f in('south','north') else ('south' if 'north' in corner else 'north'); z=SEAM[row]; h=np.ones(M)
+            if corner: y=(np.arange(M)+.5)/M; h=1-np.clip((y-.80)/.05,0,1) if row=='south' else np.clip((y-.16)/.05,0,1)
+            w=(g[None,:]*h[:,None])[None]
+            if s=='west': t[:,:,:KS]=t[:,:,:KS]*(1-w)+z*w
+            else: w=w[:,:,::-1]; t[:,:,-KS:]=t[:,:,-KS:]*(1-w)+z[:,:,::-1]*w
+        else:
+            h=np.ones(M); x=(np.arange(M)+.5)/M
+            if corner: h=1-np.clip((x-.86)/.05,0,1)
+            if 'east' in corner: h=h[::-1]
+            mm=(lambda q:q[:,:,::-1]) if 'east' in corner else (lambda q:q)
+            if s=='north': w=(g[:,None]*h[None])[None]; t[:,:KS]=t[:,:KS]*(1-w)+mm(SEAM['top'])*w
+            else: w=(g[::-1][:,None]*h[None])[None]; t[:,-KS:]=t[:,-KS:]*(1-w)+mm(SEAM['bot'])*w
+    return t
+def mix(a,b,t,lo,hi): w=np.clip((t-lo)/(hi-lo),0,1); w=w*w*(3-2*w); return a*(1-w)+b*w
+def remap(t,y,x): return np.stack([nd.map_coordinates(c,[y*M-.5,x*M-.5],order=1,mode='nearest') for c in t])
+def span(A): i=np.flatnonzero(A>.5); return (i[0]/M,(i[-1]+1)/M)
+def align(t,f,st):
+    """An end comes from the second painting: bring its edges to where the runs of the first painting have them."""
+    r=base(f,'j','j'); k=int(.16*M)
+    if f in('south','north'):
+        x=k if st['west']=='j' else M-k; a,b=span(r[0][:,M//2]),span(t[0][:,x]); d=xx if st['west']=='j' else 1-xx; w=ramp(d-.10,.40); return remap(t,yy*(1-w)+w*(b[0]+(yy-a[0])*(b[1]-b[0])/(a[1]-a[0])),xx)
+    y=k if st['north']=='j' else M-k; a,b=span(r[0][M//2]),span(t[0][y]); d=yy if st['north']=='j' else 1-yy; w=ramp(d-.10,.40); return remap(t,yy,xx*(1-w)+w*(b[0]+(xx-a[0])*(b[1]-b[0])/(a[1]-a[0])))
+SEAM,KS=seams()
+def straight():
+    y=yy[:,:KS]
+    e=align(base('north','j','a'),'north',{'east':'j','west':'a'}) if 0 else align(base('north','a','j'),'north',{'east':'a','west':'j'}); w=np.clip((y-.14)/.08,0,1); SEAM['north']=e[:,:,:KS]*(1-w)+SEAM['north']*w
+    e=align(base('south','j','a'),'south',{'west':'j','east':'a'}); w=np.clip((y-.72)/.08,0,1); SEAM['south']=SEAM['south']*(1-w)+e[:,:,:KS]*w
+straight()
+def seat(f,cw,ccw,back=''):
+    if f=='west': return mir(seat('east',ccw,cw,back))
+    st={CW[f]:cw,CCW[f]:ccw}; cor='c' in(cw,ccw); bk=({OPP[f]}|{s for s in st if st[s]=='c'}) if cor else set()
+    t=base(f,cw,ccw)
+    if t is None:                                       # a corner with an arm, or with a back, on its other side
+        if f in('south','north'):
+            one=lambda s:(base(f,'c','j') if (f=='south')==(s=='west') else base(f,'j','c')) if st[s]=='c' else None
+            def half(s):
+                if st[s]=='c': return one(s)
+                e=base(f,'a','j') if (f=='south')==(s=='west') else base(f,'j','a')      # an arm that runs on into the next seat
+                return remap(e,np.minimum(yy,.62) if f=='south' else np.maximum(yy,.30),xx)
+            t=mix(half('west'),half('east'),xx,.44,.56)
+        else:
+            def half(s):
+                if st[s]=='c': return base('east','j','c') if s=='north' else base('east','c','j')
+                e=base('east','j','a') if s=='north' else base('east','a','j'); return remap(e,yy,np.minimum(xx,.72))
+            t=mix(half('north'),half('south'),yy,.40,.48)
+    if not cor and sorted((cw,ccw))==['a','j']: t=align(t,f,st)
+    t=join(t,f,st,bk)
+    if cor:                                             # the edge that runs on into the seat in front
+        pass
+    if back=='b':                                       # back against another back, or a wall
+        if f=='south': t=remap(t,np.where(yy<.19,.125+yy/.19*.065,yy),xx); w=ramp(yy,.03)*.35
+        elif f=='east': t=remap(t,yy,np.where(xx<.20,.10+xx/.20*.10,xx)); w=ramp(xx,.03)*.35
+        else: t=remap(t,np.where(yy<.38,yy,np.where(yy<.80,.38+(yy-.38)/.42*.085,.465+(yy-.80)/.2*.185)),xx); w=ramp(1-yy,.03)*.35
+        t[1]*=1-w
+    return t
+def image(t):
+    dn=lambda a:a.reshape(CELL,Q,CELL,Q).mean((1,3)); A=np.clip(dn(t[0]),0,1); A=np.where(A>.97,1,np.where(A<.03,0,A)); V=np.clip(dn(t[1]),0,1)/np.maximum(A,.05)*255; V=np.where(V<30,0,V); V=np.clip(V,0,255)
+    return Image.fromarray(np.dstack([V,V,V,A*255]).astype(np.uint8),'RGBA'),Image.fromarray(np.where((V>34)&(A>.5),255,0).astype(np.uint8))
+if __name__=='__main__':
+    import sofa2
+    os.makedirs(OUT,exist_ok=True)
+    for f in SIDES:
+        for a in 'ajc':
+            for b in 'ajc':
+                for k in('','b','p'):
+                    r=sofa2.seat(f,a,b,'p') if k=='p' else image(seat(f,a,b,k)); r[0].save(f'{OUT}Sectional_{f}_{a}{b}{k}.png'); r[1].save(f'{OUT}Sectional_{f}_{a}{b}{k}_m.png')
