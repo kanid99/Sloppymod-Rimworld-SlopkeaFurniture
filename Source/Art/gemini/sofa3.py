@@ -59,11 +59,20 @@ def base(f,cw,ccw):
         if (n,s)==('a','a'): return cell('east_aa',out_from(yy,True,True),out_from(xx,True,True))
         if (n,s)==('c','j'): return base('south','c','j')              # the same corner, seen from its other seat
         if (n,s)==('j','c'): return base('north','j','c')
+def through(t):
+    """The side back runs straight on into the seat in front of it: its near end is its far end turned over, so no dark end face shows at the joint."""
+    E=remap(cell('east_jj',yy,out_from(xx,True,True)),1-yy,xx); w=np.clip((yy-.62)/.14,0,1); w=w*w*(3-2*w)*(1-np.clip((xx-.205)/.04,0,1)); return t*(1-w)+E*w
+def crease(t,y): r=t[1][int(y*M)-6:int(y*M)+6].mean(0); r=nd.gaussian_filter1d(r,2); lo,hi=int(.17*M),int(.33*M); return (lo+int(np.argmin(r[lo:hi])))/M
+def narrow(t,y0,up):
+    """The line between the side back and the seat, brought to where the other seats have it."""
+    d=crease(t,y0)-crease(cell('east_jj',yy,out_from(xx,True,True)),.5); print('crease moved %.3f'%d) if __name__=='__main__' else 0
+    w=np.where(xx<.24,np.clip((xx-.185)/.045,0,1),np.clip(1-(xx-.24)/.16,0,1)); w=w*w*(3-2*w); v=1-np.clip((yy-.50)/.18,0,1) if up else np.clip((yy-.34)/.18,0,1); return remap(t,yy,xx+d*w*v)
 # ---- shared seams
 def seams():
-    a=base('south','j','j'); S=(a+mir(a))/2; a=base('north','j','j'); Nn=(a+mir(a))/2; E=base('east','j','j')
+    a=base('south','j','j'); S=(a+mir(a))/2; a=base('north','j','j'); Nn=(a+mir(a))/2; E=through(base('east','j','j'))
     k=int(BL*M)+2; line=(E[:,:3].mean(1)+E[:,-3:].mean(1))/2; d=np.arange(k)/k; f=(1-d)**2
-    top=E[:,:k]*(1-f[None,:,None])+line[:,None]*f[None,:,None]; bot=E[:,-k:]*(1-f[::-1][None,:,None])+line[:,None]*f[::-1][None,:,None]
+    bk=1-np.clip((xx-.205)/.04,0,1); E=remap(E,np.where(yy<.5,yy+.016*ramp(yy,.10)*bk,yy-.016*ramp(1-yy,.10)*bk),xx); thin=np.clip(1-np.arange(k)/M/.016,0,1)[:,None]; F=f[:,None]*(1-bk[:1])+thin*bk[:1]      # along the side back only a thin crease, as on the long backs
+    top=E[:,:k]*(1-F[None])+line[:,None]*F[None]; bot=E[:,-k:]*(1-F[::-1][None])+line[:,None]*F[::-1][None]
     return {'south':S[:,:,:k],'north':Nn[:,:,:k],'top':top,'bot':bot},k
 
 def join(t,f,st,corner):
@@ -117,6 +126,9 @@ def seat(f,cw,ccw,back=''):
                 e=base('east','j','a') if s=='north' else base('east','a','j'); return remap(e,yy,np.minimum(xx,.72))
             t=mix(half('north'),half('south'),yy,.40,.48)
     if not cor and sorted((cw,ccw))==['a','j']: t=align(t,f,st)
+    if f=='east' and not cor and sorted((cw,ccw))==['a','j']: t=narrow(t,.35 if ccw=='j' else .7,ccw=='j')
+    if (f=='east' and cw=='j' and (not cor or ccw=='c')) or (f=='south' and cw=='c' and ccw=='j'): t=through(t)
+    if f=='south' and ccw=='c' and cw=='j': t=mir(through(mir(t)))
     t=join(t,f,st,bk)
     if cor:                                             # the edge that runs on into the seat in front
         pass
