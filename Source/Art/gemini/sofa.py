@@ -59,9 +59,10 @@ def base(f,cw,ccw):
         if (n,s)==('a','a'): return cell('east_aa',out_from(yy,True,True),out_from(xx,True,True))
         if (n,s)==('c','j'): return base('south','c','j')              # the same corner, seen from its other seat
         if (n,s)==('j','c'): return base('north','j','c')
+SOFT=.5                                                 # how far the joints of a side back are smoothed: 0 a dark end face, 1 only a thin crease. The owner asked for the middle
 def through(t):
     """The side back runs straight on into the seat in front of it: its near end is its far end turned over, so no dark end face shows at the joint."""
-    E=remap(cell('east_jj',yy,out_from(xx,True,True)),1-yy,xx); w=np.clip((yy-.62)/.14,0,1); w=w*w*(3-2*w)*(1-np.clip((xx-.205)/.04,0,1)); return t*(1-w)+E*w
+    E=remap(cell('east_jj',yy,out_from(xx,True,True)),1-yy,xx); w=np.clip((yy-.62)/.14,0,1); w=w*w*(3-2*w)*(1-np.clip((xx-.205)/.04,0,1)); w=w*SOFT; return t*(1-w)+E*w
 def crease(t,y): r=t[1][int(y*M)-6:int(y*M)+6].mean(0); r=nd.gaussian_filter1d(r,2); lo,hi=int(.17*M),int(.33*M); return (lo+int(np.argmin(r[lo:hi])))/M
 def narrow(t,y0,up):
     """The line between the side back and the seat, brought to where the other seats have it."""
@@ -71,7 +72,7 @@ def narrow(t,y0,up):
 def seams():
     a=base('south','j','j'); S=(a+mir(a))/2; a=base('north','j','j'); Nn=(a+mir(a))/2; E=through(base('east','j','j'))
     k=int(BL*M)+2; line=(E[:,:3].mean(1)+E[:,-3:].mean(1))/2; d=np.arange(k)/k; f=(1-d)**2
-    bk=1-np.clip((xx-.205)/.04,0,1); E=remap(E,np.where(yy<.5,yy+.016*ramp(yy,.10)*bk,yy-.016*ramp(1-yy,.10)*bk),xx); thin=np.clip(1-np.arange(k)/M/.016,0,1)[:,None]; F=f[:,None]*(1-bk[:1])+thin*bk[:1]      # along the side back only a thin crease, as on the long backs
+    bk=SOFT*(1-np.clip((xx-.205)/.04,0,1)); E=remap(E,np.where(yy<.5,yy+.016*ramp(yy,.10)*bk,yy-.016*ramp(1-yy,.10)*bk),xx); thin=np.clip(1-np.arange(k)/M/.016,0,1)[:,None]; F=f[:,None]*(1-bk[:1])+thin*bk[:1]      # along the side back only a thin crease, as on the long backs
     top=E[:,:k]*(1-F[None])+line[:,None]*F[None]; bot=E[:,-k:]*(1-F[::-1][None])+line[:,None]*F[::-1][None]
     return {'south':S[:,:,:k],'north':Nn[:,:,:k],'top':top,'bot':bot},k
 
