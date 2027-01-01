@@ -345,8 +345,16 @@ def wallcab(f,cw,ccw,back=False):
         if s in(CW[f],CCW[f]) and s not in o: t.v[t.box(*a)]*=.72
     r,m=t.finish(open_=o); a=np.array(r); q=sh.reshape(CELL,SS,CELL,SS).mean((1,3))>.5; q&=a[...,3]<10; a[q]=(0,0,0,70); return Image.fromarray(a,'RGBA'),m
 
+def bookend(east):
+    """Drawn at a quarter of a cell, so everything is four times as heavy here: matte steel, a lit top and a darker front."""
+    t=P(); t.al[:]=False; x0,x1,y0,y1=(.24,.76,.03,.97) if east else (.03,.97,.20,.80); f=y1-(.30 if east else .25)
+    t.al|=t.box(x0,y0,x1,y1); t.r(0,0,1,1,1.,STEEL); t.r(0,f,1,1,.72,STEEL); t.r(0,f-.012,1,f+.012,.45,STEEL)
+    for a in(x0,x1):
+        for b in(y0,y1): r=.07; nx,ny=np.abs(Xg-a),np.abs(Yg-b); t.al&=~((nx<r)&(ny<r)&(np.hypot(r-nx,r-ny)>r))
+    return t.finish(open_=SIDES,ring=15*SS)
+
 if __name__=='__main__':
-    want=set(sys.argv[1:]) or {'swings','shapes','bench','tall'}
+    want=set(sys.argv[1:]) or {'swings','shapes','bench','tall','bookends'}
     if 'swings' in want: swings()
     if 'sofa' in want:
         for f in SIDES:
@@ -369,3 +377,5 @@ if __name__=='__main__':
                         for n in('Hutch','Oven','Fridge'): save(f'{n}_{f}_{a}{b}'+('b' if k else ''),tall(n,f,a,b,k))
                         for n in('Cabinet','Hob','Sink'): save(f'{n}_{f}_{a}{b}'+('b' if k else ''),counter(n,f,a,b,k))
                         save(f'WallCab_{f}_{a}{b}'+('b' if k else ''),wallcab(f,a,b,k))
+    if 'bookends' in want:
+        for k in('East','North'): bookend(k=='East')[0].save(f'{OUT}Bookend{k}.png')

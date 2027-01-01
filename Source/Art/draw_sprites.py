@@ -672,7 +672,7 @@ def place_3d():
 
 
 # The furniture's current look: sprites made from Gemini's pictures (Source/Art/gemini). They go on last,
-# over the 2D and 3D versions of the same pieces. The bookends and conversation pit are not among them.
+# over the 2D and 3D versions of the same pieces. The conversation pit is not among them.
 GEMINI = "Source/Art/gemini/sprites"
 
 
@@ -682,6 +682,8 @@ def gemini_targets():
         kind, _, rest = name.partition("_")
         yield f"{own.get(kind, kind)}_{rest}", tex, (tex + "_m" if kind == "Rug" else mask)
     from draw_kitchen import book_path
+    for k in ("East", "North"):
+        yield f"Bookend{k}", f"{ROOT}/Bookcase/Slopkea_Bookend{k}", None
     for f in FACINGS:
         for cw in "oj":
             for ccw in "oj":
