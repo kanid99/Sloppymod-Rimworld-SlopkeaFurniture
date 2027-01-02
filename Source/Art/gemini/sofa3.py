@@ -36,12 +36,19 @@ mir=lambda t:t[:,:,::-1]
 ramp=lambda d,w:np.clip(1-d/w,0,1)**2*(3-2*np.clip(1-d/w,0,1))
 BL=.085
 def remap(t,y,x): return np.stack([nd.map_coordinates(c,[y*M-.5,x*M-.5],order=1,mode='nearest') for c in t])
+def turn(r):
+    """Above the seat the two backs are one padded shape: the light top rolls softly into the front of the long back. The dark line beside the seat stops at the seat."""
+    col=r[1][:,int(.36*M)-3:int(.36*M)+3].mean(1); lit=r[1][int(.42*M):int(.60*M),int(.10*M):int(.14*M)].mean(); ys=(np.arange(M)+.5)/M; sm=lambda t:(lambda c:c*c*(3-2*c))(np.clip(t,0,1))
+    dx,dy,R=xx-.197,yy-.197,.075; d=np.where((dx<R)&(dy<R),R-np.hypot(R-dx,R-dy),np.minimum(dx,dy)); s=sm((d+.022)/.05)             # the inside of the bend, rounded
+    yl=ys[int(.30*M)+int(np.argmin(col[int(.30*M):int(.46*M)]))]; xl=crease(r,.55); C=.065; cx,cy=xl+C,yl+C
+    D=np.where((xx<cx)&(yy<cy),C-np.hypot(xx-cx,yy-cy),np.minimum(xx-xl,yy-yl)); face=np.interp(yl+D,ys,np.where(ys<.25,col[int(.25*M)],col)); n=lit*(1-s)+face*s      # the painted shading above and below the seat line, led round the bend
+    k=np.clip((xx-.135)/.02,0,1)*sm((.36-xx)/.09)*np.clip((yy-.09)/.03,0,1)*sm((cy+.07-yy)/.09); r=r.copy(); r[1]=r[1]*(1-k)+n*k; return r
 def flow(t):
     """The top left corner: the side back runs on up into the long back, as one shape, instead of starting below it like an arm."""
     E=remap(cell('east_jj',yy,out_from(xx,True,True)),.30+yy*.4,xx); y0=.095+.095*np.clip((xx-.165)/.04,0,1); wy=np.clip((yy-y0)/(.06-.03*np.clip((xx-.165)/.04,0,1)),0,1)*(1-np.clip((yy-.56)/.14,0,1)); wy=wy*wy*(3-2*wy)
     wx=1-np.clip((xx-.245)/.03,0,1); r=t*(1-wx*wy)+E*(wx*wy)
     d=np.hypot((xx-.235)/1,(yy-.185)/1); q=(xx<.27)&(yy<.20)&(yy>.09)&(xx>.09)                       # the top of the bend stays as light as the two backs
-    lit=.985*(1-.12*np.clip((np.minimum(xx-.09,.15)/.15),0,1)*np.clip((yy-.16)/.04,0,1)); w=np.clip((.262-xx)/.03,0,1)*np.clip((.200-yy)/.025,0,1)*q; r[1]=np.maximum(r[1],lit*w*r[0]); return r
+    lit=.985*(1-.12*np.clip((np.minimum(xx-.09,.15)/.15),0,1)*np.clip((yy-.16)/.04,0,1)); w=np.clip((.262-xx)/.03,0,1)*np.clip((.200-yy)/.025,0,1)*q; r[1]=np.maximum(r[1],lit*w*r[0]); return turn(r)
 def base(f,cw,ccw):
     """A painted piece as it is: only ends, runs, and corners with a run on the other side."""
     if f in('south','north'):
