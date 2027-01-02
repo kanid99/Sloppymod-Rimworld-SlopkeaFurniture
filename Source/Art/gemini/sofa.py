@@ -49,6 +49,16 @@ def flow(t):
     wx=1-np.clip((xx-.245)/.03,0,1); r=t*(1-wx*wy)+E*(wx*wy)
     d=np.hypot((xx-.235)/1,(yy-.185)/1); q=(xx<.27)&(yy<.20)&(yy>.09)&(xx>.09)                       # the top of the bend stays as light as the two backs
     lit=.985*(1-.12*np.clip((np.minimum(xx-.09,.15)/.15),0,1)*np.clip((yy-.16)/.04,0,1)); w=np.clip((.262-xx)/.03,0,1)*np.clip((.200-yy)/.025,0,1)*q; r[1]=np.maximum(r[1],lit*w*r[0]); return turn(r)
+NEAR=(.600,.745,.94,1.0); NEAR2=(.700,.805,.94,1.0)               # seen from the side: where the near arm starts, its top ends and it meets the floor, as painted and as used
+FAR=(.335,.47); FAR2=(.300,.47)                           # the same for the far arm's end
+def sides(t,n,s):
+    """Side views: the painted near arm was as big as the seat, like a step. It's lower here, the far arm is slimmer, and the seat as deep as in the front view."""
+    new=[0,.20]; old=[0,.20]
+    if n=='a': new.append(FAR2[0]); old.append(FAR[0])
+    new.append(.47); old.append(.47)
+    if s=='a': new+=NEAR2; old+=NEAR
+    else: new.append(1.); old.append(1.)
+    y=np.interp(yy,new,old); y=nd.gaussian_filter1d(y,5,axis=0,mode='nearest'); w=np.clip((xx-.195)/.05,0,1); w=w*w*(3-2*w); return remap(t,yy*(1-w)+y*w,xx)
 def base(f,cw,ccw):
     """A painted piece as it is: only ends, runs, and corners with a run on the other side."""
     if f in('south','north'):
@@ -61,9 +71,9 @@ def base(f,cw,ccw):
     if f=='east':
         n,s=ccw,cw
         if (n,s)==('j','j'): return cell('east_jj',yy,out_from(xx,True,True))
-        if (n,s)==('a','j'): return cell('east_ja',out_from(yy,True,False),out_from(xx,True,True))
-        if (n,s)==('j','a'): return cell('east_aj',out_from(yy,False,True),out_from(xx,True,True))
-        if (n,s)==('a','a'): return cell('east_aa',out_from(yy,True,True),out_from(xx,True,True))
+        if (n,s)==('a','j'): return sides(cell('east_ja',out_from(yy,True,False),out_from(xx,True,True)),n,s)
+        if (n,s)==('j','a'): return sides(cell('east_aj',out_from(yy,False,True),out_from(xx,True,True)),n,s)
+        if (n,s)==('a','a'): return sides(cell('east_aa',out_from(yy,True,True),out_from(xx,True,True)),n,s)
         if (n,s)==('c','j'): return base('south','c','j')              # the same corner, seen from its other seat
         if (n,s)==('j','c'): return base('north','j','c')
 SOFT=1
