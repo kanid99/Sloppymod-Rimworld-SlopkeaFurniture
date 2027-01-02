@@ -102,14 +102,15 @@ def join(t,f,st,corner):
             if s=='north': w=(g[:,None]*h[None])[None]; t[:,:KS]=t[:,:KS]*(1-w)+mm(SEAM['top'])*w
             else: w=(g[::-1][:,None]*h[None])[None]; t[:,-KS:]=t[:,-KS:]*(1-w)+mm(SEAM['bot'])*w
     return t
-LIP=.042                                                # how far up that shade reaches: only the roll of the cushion, since the next seat hides the end face
-SHADE=.10                                               # how much darker the near end of each seat's side back is (the owner chose about this much)
+LIP=float(os.environ.get('LIP',.090))                   # how far from the crease each cushion starts to curve down (the owner wanted both sides shaded, in between a tall end face and none)
+SHADE=float(os.environ.get('SHADE',.24))                # how dark that curve gets at the crease
 def crisp(t,sides,bk):
     """Where two seats meet along a side back: a clean crease as heavy as the painted ones, and a short, clear shade at the end of the seat behind."""
     sm=lambda v:(lambda c:c*c*(3-2*c))(np.clip(v,0,1)); E=base('east','j','j'); dark=E[1][int(.45*M):int(.55*M)].mean(0)[int(.17*M):int(.33*M)].min(); x=1-xx if bk=='east' else xx; t=t.copy(); back=1-sm((x-.195)/.05)
     for s in sides:
         d=yy if s=='north' else 1-yy
-        if s=='south': R=.045; qx=abs(x-.118)-(.082-R); qy=LIP+R-d; o=np.where(d<LIP+R,np.hypot(np.maximum(qx,0),np.maximum(qy,0))-R,qx-R); t[1]*=1-SHADE*back*sm((o+.014)/.032)*sm((LIP+.085-d)/.06)      # the light top ends in rounded corners
+        R=.055; qx=abs(x-.118)-(.088-R); qy=LIP+R-d; o=np.where(d<LIP+R,np.hypot(np.maximum(qx,0),np.maximum(qy,0))-R,qx-R)      # how far past the flat top, with rounded corners
+        h=np.clip(o/(LIP-.012),0,1); t[1]*=1-SHADE*back*h**1.35*sm((LIP+.06-d)/.05)                                                  # both cushions curve down into the crease, darker and darker
         w=sm((.0165-d)/.009)*(back+(1-back)*.6); t[1]=t[1]*(1-w)+np.minimum(t[1],dark*t[0])*w
     return t
 def mix(a,b,t,lo,hi): w=np.clip((t-lo)/(hi-lo),0,1); w=w*w*(3-2*w); return a*(1-w)+b*w
@@ -148,7 +149,7 @@ def seat(f,cw,ccw,back=''):
     if (f=='east' and cw=='j' and (not cor or ccw=='c')) or (f=='south' and cw=='c' and ccw=='j'): t=through(t)
     if f=='south' and ccw=='c' and cw=='j': t=mir(through(mir(t)))
     if cor and len(bk)==2 and 'north' in bk and (f=='south' or st['south']=='j'):            # the next seat hides the front of the corner seat too: it ends like any seat in a side run
-        m=mir if 'east' in bk else (lambda q:q); E=base('east','j','j'); v=lambda q,lo,hi:(lambda c:c*c*(3-2*c))(np.clip((q-lo)/(hi-lo),0,1)); w=v(yy,.70,.84)*v(xx,.20,.25)*(1-v(xx,.87,.94)); t=m(m(t)*(1-w)+E*w)
+        m=mir if 'east' in bk else (lambda q:q); E=base('east','j','j'); v=lambda q,lo,hi:(lambda c:c*c*(3-2*c))(np.clip((q-lo)/(hi-lo),0,1)); w=np.clip((.125-LIP)/.083,0,1)*v(yy,.70,.84)*v(xx,.20,.25)*(1-v(xx,.87,.94)); t=m(m(t)*(1-w)+E*w)
     t=join(t,f,st,bk)
     if f=='east': t=crisp(t,[s for s in('north','south') if st[s]=='j'],'west')
     elif cor and len(bk)==2: t=crisp(t,[f],'east' if 'east' in bk else 'west')
