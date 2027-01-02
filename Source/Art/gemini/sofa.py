@@ -66,7 +66,7 @@ def base(f,cw,ccw):
         if (n,s)==('a','a'): return cell('east_aa',out_from(yy,True,True),out_from(xx,True,True))
         if (n,s)==('c','j'): return base('south','c','j')              # the same corner, seen from its other seat
         if (n,s)==('j','c'): return base('north','j','c')
-SOFT=.5                                                 # how far the joints of a side back are smoothed: 0 a dark end face, 1 only a thin crease. The owner asked for the middle
+SOFT=1
 def through(t):
     """The side back runs straight on into the seat in front of it: its near end is its far end turned over, so no dark end face shows at the joint."""
     E=remap(cell('east_jj',yy,out_from(xx,True,True)),1-yy,xx); w=np.clip((yy-.62)/.14,0,1); w=w*w*(3-2*w)*(1-np.clip((xx-.205)/.04,0,1)); w=w*SOFT; return t*(1-w)+E*w
@@ -101,6 +101,15 @@ def join(t,f,st,corner):
             mm=(lambda q:q[:,:,::-1]) if 'east' in corner else (lambda q:q)
             if s=='north': w=(g[:,None]*h[None])[None]; t[:,:KS]=t[:,:KS]*(1-w)+mm(SEAM['top'])*w
             else: w=(g[::-1][:,None]*h[None])[None]; t[:,-KS:]=t[:,-KS:]*(1-w)+mm(SEAM['bot'])*w
+    return t
+SHADE=.10                                               # how much darker the near end of each seat's side back is (the owner chose about this much)
+def crisp(t,sides,bk):
+    """Where two seats meet along a side back: a clean crease as heavy as the painted ones, and a short, clear shade at the end of the seat behind."""
+    sm=lambda v:(lambda c:c*c*(3-2*c))(np.clip(v,0,1)); E=base('east','j','j'); dark=E[1][int(.45*M):int(.55*M)].mean(0)[int(.17*M):int(.33*M)].min(); x=1-xx if bk=='east' else xx; t=t.copy(); back=1-sm((x-.195)/.05)
+    for s in sides:
+        d=yy if s=='north' else 1-yy
+        if s=='south': R=.055; qx=abs(x-.118)-(.082-R); qy=.125+R-d; o=np.where(d<.125+R,np.hypot(np.maximum(qx,0),np.maximum(qy,0))-R,qx-R); t[1]*=1-SHADE*back*sm((o+.014)/.032)*sm((.24-d)/.09)      # the light top ends in rounded corners
+        w=sm((.0165-d)/.009)*(back+(1-back)*.6); t[1]=t[1]*(1-w)+np.minimum(t[1],dark*t[0])*w
     return t
 def mix(a,b,t,lo,hi): w=np.clip((t-lo)/(hi-lo),0,1); w=w*w*(3-2*w); return a*(1-w)+b*w
 def span(A): i=np.flatnonzero(A>.5); return (i[0]/M,(i[-1]+1)/M)
@@ -138,6 +147,8 @@ def seat(f,cw,ccw,back=''):
     if (f=='east' and cw=='j' and (not cor or ccw=='c')) or (f=='south' and cw=='c' and ccw=='j'): t=through(t)
     if f=='south' and ccw=='c' and cw=='j': t=mir(through(mir(t)))
     t=join(t,f,st,bk)
+    if f=='east': t=crisp(t,[s for s in('north','south') if st[s]=='j'],'west')
+    elif cor and len(bk)==2: t=crisp(t,[f],'east' if 'east' in bk else 'west')
     if cor:                                             # the edge that runs on into the seat in front
         pass
     if f=='north' or 'south' in bk:                     # the front edge of a couch seen from behind sits a little higher, so inside corners close
